@@ -11,6 +11,19 @@ type PostgresPlatform struct {
 	db *sqlx.DB
 }
 
+func Open(ctx context.Context, connString string) (PostgresPlatform, error) {
+	db, err := sqlx.ConnectContext(ctx, "postgres", connString)
+	if err != nil {
+		return PostgresPlatform{}, err
+	}
+
+	pg := PostgresPlatform{
+		db: db,
+	}
+
+	return pg, nil
+}
+
 func (pg *PostgresPlatform) Close(ctx context.Context) error {
 	return pg.db.Close()
 }
