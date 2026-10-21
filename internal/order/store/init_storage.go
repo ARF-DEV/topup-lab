@@ -19,24 +19,9 @@ var dropOrdersTableQuery = `
 	DROP TABLE IF EXISTS orders;
 	`
 
-var createPaymentsTableQuery string = `
-	CREATE TABLE IF NOT EXISTS payments (
-		id BIGSERIAL PRIMARY KEY,
-		order_id INTEGER not null,
-		status VARCHAR not null,
-		provider_ref TEXT not null UNIQUE,	
-		created_at TIMESTAMPTZ not null,
-		updated_at TIMESTAMPTZ
-	);`
-
-var dropPaymentsTableQuery = `
-	DROP TABLE IF EXISTS payments;
-	`
-
 func (store *Storage) Init(ctx context.Context) error {
 	queries := []string{
 		createOrdersTableQuery,
-		createPaymentsTableQuery,
 	}
 	return store.execQueries(ctx, queries)
 }
@@ -44,7 +29,6 @@ func (store *Storage) Init(ctx context.Context) error {
 func (store *Storage) Drop(ctx context.Context) error {
 	queries := []string{
 		dropOrdersTableQuery,
-		dropPaymentsTableQuery,
 	}
 	return store.execQueries(ctx, queries)
 }

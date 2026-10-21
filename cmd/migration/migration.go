@@ -5,7 +5,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/arf-dev/topup-lab/internal/order/store"
+	orderstore "github.com/arf-dev/topup-lab/internal/order/store"
+	paymentstore "github.com/arf-dev/topup-lab/internal/payment/store"
 	"github.com/arf-dev/topup-lab/internal/platform/postgres"
 )
 
@@ -14,8 +15,11 @@ const (
 	dropOp = "drop"
 )
 
-type StorageInitiator interface {
+type StorageInitHandler interface {
 	Init(context.Context) error
+}
+
+type StorageDropHandler interface {
 	Drop(context.Context) error
 }
 
@@ -28,21 +32,34 @@ func main() {
 	if err != nil {
 		log.Fatalln(err)
 	}
-	orderStore := store.New(&pgPlatform)
+	orderStore := orderstore.New(&pgPlatform)
+	paymentStore := paymentstore.New(&pgPlatform)
 
-	var initiator StorageInitiator = &orderStore
 	operation := os.Args[1]
 	switch operation {
 	case initOp:
-		err = initiator.Init(context.Background())
+		for _, initiator := range []StorageInitHandler{
+			&orderStore,
+			&paymentStore,
+		} {
+			err = initiator.Init(context.Background())
+			if err != nil {
+				log.Fatalln(err)
+			}
+		}
 	case dropOp:
-		err = initiator.Drop(context.Background())
+		for _, initiator := range []StorageDropHandler{
+			&orderStore,
+			&paymentStore,
+		} {
+			err = initiator.Drop(context.Background())
+			if err != nil {
+				log.Fatalln(err)
+			}
+		}
 	default:
 		log.Fatalln("operation should be init or drop")
 	}
-	if err != nil {
-		log.Fatalln(err)
-	}
 
-	log.Printf("Successfully run the %s operation\n", operation)
+	log.Printf("success doing %s operation\n", operation)
 }

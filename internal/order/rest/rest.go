@@ -1,3 +1,4 @@
+// Package rest
 package rest
 
 import (
@@ -19,7 +20,6 @@ func Register(r chi.Router) (err error) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = w.Write([]byte("Hello world\n"))
 	})
-
 	r.Get("/orders", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
