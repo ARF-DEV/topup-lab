@@ -30,15 +30,16 @@ type (
 		Meta  MetaData      `json:"meta_data"`
 	}
 	OrderResult struct {
-		ID             int64       `json:"id"`
-		Status         OrderStatus `json:"status"`
-		IdempotencyKey string      `json:"idempotency_key"`
-		CreatedAt      time.Time   `json:"created_at"`
-		UpdatedAt      pq.NullTime `json:"updated_at"`
+		ID        int64       `json:"id"`
+		Status    OrderStatus `json:"status"`
+		CreatedAt time.Time   `json:"created_at"`
+		UpdatedAt pq.NullTime `json:"updated_at"`
 	}
 	MetaData struct {
-		Page int64 `json:"page"`
-		Size int64 `json:"size"`
+		Page      int64 `json:"page"`
+		Size      int64 `json:"size"`
+		TotalPage int64 `json:"total_page"`
+		TotalSize int64 `json:"total_size"`
 	}
 	Order struct {
 		ID             int64       `db:"id"`
