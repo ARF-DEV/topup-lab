@@ -8,7 +8,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/arf-dev/topup-lab/internal/order/app"
 	"github.com/arf-dev/topup-lab/internal/order/rest"
+	"github.com/arf-dev/topup-lab/internal/order/store"
+	"github.com/arf-dev/topup-lab/internal/platform/postgres"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -16,7 +19,14 @@ func main() {
 	ctx := context.Background()
 	r := chi.NewRouter()
 
-	if err := rest.Register(r); err != nil {
+	pgPlatform, err := postgres.Open(ctx, "")
+	if err != nil {
+		log.Fatalln(err)
+	}
+	orderStore := store.New(&pgPlatform)
+	orderSvc := app.New(&orderStore)
+	orderRest := rest.New(&orderSvc)
+	if err := orderRest.Register(r); err != nil {
 		log.Fatalln(err)
 	}
 

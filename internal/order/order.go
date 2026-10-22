@@ -1,5 +1,52 @@
 package order
 
-type CreateOrderCommand struct{}
+import (
+	"time"
 
-type OrderListCommand struct{}
+	"github.com/lib/pq"
+)
+
+type OrderStatus string
+
+const (
+	Pending   OrderStatus = "PENDING"
+	Paid      OrderStatus = "PAID"
+	Failed    OrderStatus = "FAILED"
+	Cancelled OrderStatus = "CANCELLED"
+)
+
+type (
+	CreateOrderCommand struct{}
+	OrderListDto       struct {
+		Page int64 `json:"page"`
+		Size int64 `json:"size"`
+	}
+	OrderListCommand struct {
+		Page int64
+		Size int64
+	}
+	OrderListResult struct {
+		Items []OrderResult `json:"items"`
+		Meta  MetaData      `json:"meta_data"`
+	}
+	OrderResult struct {
+		ID             int64       `json:"id"`
+		Status         OrderStatus `json:"status"`
+		IdempotencyKey string      `json:"idempotency_key"`
+		CreatedAt      time.Time   `json:"created_at"`
+		UpdatedAt      pq.NullTime `json:"updated_at"`
+	}
+	MetaData struct {
+		Page int64 `json:"page"`
+		Size int64 `json:"size"`
+	}
+	Order struct {
+		ID             int64       `db:"id"`
+		UserID         int64       `db:"user_id"`
+		GameID         int64       `db:"game_id"`
+		Status         OrderStatus `db:"status"`
+		IdempotencyKey string      `db:"idempotency_key"`
+		CreatedAt      time.Time   `db:"created_at"`
+		UpdatedAt      pq.NullTime `db:"updated_at"`
+	}
+)
