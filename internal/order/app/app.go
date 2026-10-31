@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"log"
 
 	"github.com/arf-dev/topup-lab/internal/order"
@@ -9,15 +12,28 @@ import (
 	"github.com/arf-dev/topup-lab/internal/platform/http/response"
 )
 
-var _ rest.OrderService = &service{}
+var (
+	singleUserID int               = 12 // TODO: for now, assume only user id 12
+	_            rest.OrderService = &service{}
+
+	ErrUnauthorizedWrite error = fmt.Errorf("unauthorized write")
+)
 
 type OrderStorage interface {
 	FindOrders(ctx context.Context, page int, size int) ([]order.Order, error)
 	CountOrders(ctx context.Context, page int, size int) (int, error)
+	// TODO: once we have authentication we can do away with userID as an argument and use context instead
+	InsertOrder(ctx context.Context, userID int64, gameID int64, idempotencyKey string) (int, error)
+	GetOrderWithIdempotencyKey(ctx context.Context, idempotencyKey string) (order.Order, error)
+}
+
+type PaymentService interface {
+	CreatePayment(ctx context.Context, userID int64, orderID int64, idempotencyKey string) (int, error)
 }
 
 type service struct {
-	store OrderStorage
+	store          OrderStorage
+	paymentService PaymentService
 }
 
 func New(store OrderStorage) service {
@@ -27,6 +43,36 @@ func New(store OrderStorage) service {
 }
 
 func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderCommand) error {
+	// TODO: expand once this project have multi-user
+	// TODO: Implement transaction
+
+	_, err := svc.store.GetOrderWithIdempotencyKey(ctx, cmd.IdempotencyKey)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		log.Printf("[order][CreateOrder] GetOrderWithIdempotencyKey: %v", err)
+		return err
+	} else if err == nil {
+		return nil
+	}
+
+	orderID, err := svc.store.InsertOrder(
+		ctx,
+		int64(singleUserID),
+		cmd.GameID,
+		cmd.IdempotencyKey)
+	if err != nil {
+		log.Printf("[order][CreateOrder] InsertOrder: %v", err)
+		return err
+	}
+
+	if _, err := svc.paymentService.CreatePayment(
+		ctx,
+		int64(singleUserID),
+		int64(orderID),
+		cmd.IdempotencyKey); err != nil {
+		log.Printf("[order][CreateOrder] CreatePayment: %v", err)
+		return err
+	}
+
 	return nil
 }
 

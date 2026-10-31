@@ -16,8 +16,11 @@ const (
 )
 
 type (
-	CreateOrderCommand struct{}
-	OrderListDto       struct {
+	CreateOrderCommand struct {
+		GameID         int64
+		IdempotencyKey string
+	}
+	OrderListDto struct {
 		Page int64 `json:"page"`
 		Size int64 `json:"size"`
 	}

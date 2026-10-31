@@ -38,6 +38,6 @@ func (pg *PostgresPlatform) Find(ctx context.Context, query string, dst any, arg
 	return pg.db.SelectContext(ctx, dst, query, args...)
 }
 
-func (pg *PostgresPlatform) Exec(ctx context.Context, query string, dst any, args ...any) (sql.Result, error) {
+func (pg *PostgresPlatform) Exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	return pg.db.ExecContext(ctx, query, args...)
 }

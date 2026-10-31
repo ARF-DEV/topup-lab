@@ -7,6 +7,7 @@ import (
 var createPaymentsTableQuery string = `
 	CREATE TABLE IF NOT EXISTS payments (
 		id BIGSERIAL PRIMARY KEY,
+		user_id INTEGER not null,
 		order_id INTEGER not null,
 		status VARCHAR not null,
 		provider_ref TEXT not null UNIQUE,	
