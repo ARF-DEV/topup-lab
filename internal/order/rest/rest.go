@@ -65,6 +65,7 @@ func (rest *Rest) ListOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rest *Rest) CreateOrder(w http.ResponseWriter, r *http.Request) {
+	// TODO: create order endpoint
 }
 
 func (rest *Rest) parseListOrderRequest(r *http.Request) (dto order.OrderListDto, err error) {

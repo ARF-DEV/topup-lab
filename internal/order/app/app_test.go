@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/arf-dev/topup-lab/internal/order"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -47,7 +48,7 @@ func (o *fakeOrderStore) InsertOrder(ctx context.Context, userID int64, gameID i
 
 type fakePaymentService struct{}
 
-func (p *fakePaymentService) CreatePayment(ctx context.Context, userID, orderID int64, idempotencyKey string) (int, error) {
+func (p *fakePaymentService) CreatePayment(ctx context.Context, userID, orderID int64, amount decimal.Decimal) (int, error) {
 	return 0, nil
 }
 
@@ -59,6 +60,7 @@ func TestCreateOrder(t *testing.T) {
 		err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
+			Amount:         decimal.RequireFromString("1000"),
 		})
 		assert.Nil(t, err)
 	})
@@ -72,6 +74,7 @@ func TestCreateOrder(t *testing.T) {
 		err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
+			Amount:         decimal.RequireFromString("1000"),
 		})
 		assert.Error(t, err)
 	})
@@ -85,15 +88,17 @@ func TestCreateOrder(t *testing.T) {
 		err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
+			Amount:         decimal.RequireFromString("1000"),
 		})
 		assert.Nil(t, err)
 
 		err = svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
+			Amount:         decimal.RequireFromString("1000"),
 		})
 		assert.Nil(t, err)
 
-		assert.Equal(t, 1, int(o.createOrderCallsFreq["1"]), "craete order with the same idempotency should be called only once")
+		assert.Equal(t, 1, int(o.createOrderCallsFreq["1"]), "create order with the same idempotency should be called only once")
 	})
 }

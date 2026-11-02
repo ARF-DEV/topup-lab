@@ -10,6 +10,7 @@ import (
 	"github.com/arf-dev/topup-lab/internal/order"
 	"github.com/arf-dev/topup-lab/internal/order/rest"
 	"github.com/arf-dev/topup-lab/internal/platform/http/response"
+	"github.com/shopspring/decimal"
 )
 
 var (
@@ -28,7 +29,7 @@ type OrderStorage interface {
 }
 
 type PaymentService interface {
-	CreatePayment(ctx context.Context, userID int64, orderID int64, idempotencyKey string) (int, error)
+	CreatePayment(ctx context.Context, userID int64, orderID int64, amount decimal.Decimal) (int, error)
 }
 
 type service struct {
@@ -69,7 +70,7 @@ func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderComman
 		ctx,
 		int64(singleUserID),
 		int64(orderID),
-		cmd.IdempotencyKey); err != nil {
+		cmd.Amount); err != nil {
 		log.Printf("[order][CreateOrder] CreatePayment: %v", err)
 		return err
 	}

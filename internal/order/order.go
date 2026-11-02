@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+	"github.com/shopspring/decimal"
 )
 
 type OrderStatus string
@@ -17,6 +18,7 @@ const (
 
 type (
 	CreateOrderCommand struct {
+		Amount         decimal.Decimal
 		GameID         int64
 		IdempotencyKey string
 	}
