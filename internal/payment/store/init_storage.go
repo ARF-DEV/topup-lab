@@ -9,6 +9,7 @@ var createPaymentsTableQuery string = `
 		id BIGSERIAL PRIMARY KEY,
 		user_id INTEGER not null,
 		order_id INTEGER not null,
+		amount VARCHAR not null,
 		status VARCHAR not null,
 		provider_ref TEXT not null UNIQUE,	
 		created_at TIMESTAMPTZ not null,

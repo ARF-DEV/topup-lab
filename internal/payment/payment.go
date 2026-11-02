@@ -1,5 +1,24 @@
 package payment
 
+import (
+	"errors"
+	"time"
+
+	"github.com/lib/pq"
+	"github.com/shopspring/decimal"
+)
+
+var (
+	ErrPaymentInitiation = errors.New("failed payment initiation")
+	ErrInternalServer    = errors.New("internal server error")
+)
+
+type PaymentStatus string
+
+const (
+	PaymentStatusPending PaymentStatus = "PENDING"
+)
+
 type (
 	ProcessPaymentRequest struct{}
 	ProcessPaymentCommand struct{}
@@ -10,5 +29,17 @@ type (
 	CreatePaymentCommand  struct {
 		UserID  int64
 		OrderID int64
+		Amount  decimal.Decimal
+	}
+
+	Payment struct {
+		ID          int64       `db:"id"`
+		UserID      int64       `db:"user_id"`
+		OrderID     int64       `db:"order_id"`
+		Amount      string      `db:"amount"`
+		Status      string      `db:"status"`
+		ProviderRef string      `db:"provider_ref"`
+		CreatedAt   time.Time   `db:"created_at"`
+		UpdatedAt   pq.NullTime `db:"updated_at"`
 	}
 )

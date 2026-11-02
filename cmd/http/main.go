@@ -12,6 +12,7 @@ import (
 	orderapp "github.com/arf-dev/topup-lab/internal/order/app"
 	orderrest "github.com/arf-dev/topup-lab/internal/order/rest"
 	orderstore "github.com/arf-dev/topup-lab/internal/order/store"
+	paymentadapter "github.com/arf-dev/topup-lab/internal/payment/adapter"
 	paymentapp "github.com/arf-dev/topup-lab/internal/payment/app"
 	paymentstore "github.com/arf-dev/topup-lab/internal/payment/store"
 	"github.com/arf-dev/topup-lab/internal/platform/postgres"
@@ -26,8 +27,9 @@ func main() {
 	if err != nil {
 		log.Fatalln(err)
 	}
+	paymentProviderNoOp := paymentadapter.New()
 	paymentStore := paymentstore.New(&pgPlatform)
-	paymentService := paymentapp.New(&paymentStore)
+	paymentService := paymentapp.New(&paymentProviderNoOp, &paymentStore)
 
 	orderAdapter := orderadapter.New(&paymentService)
 	orderStore := orderstore.New(&pgPlatform)
