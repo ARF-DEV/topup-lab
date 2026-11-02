@@ -8,9 +8,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/arf-dev/topup-lab/internal/order/app"
-	"github.com/arf-dev/topup-lab/internal/order/rest"
-	"github.com/arf-dev/topup-lab/internal/order/store"
+	orderadapter "github.com/arf-dev/topup-lab/internal/order/adapter"
+	orderapp "github.com/arf-dev/topup-lab/internal/order/app"
+	orderrest "github.com/arf-dev/topup-lab/internal/order/rest"
+	orderstore "github.com/arf-dev/topup-lab/internal/order/store"
+	paymentapp "github.com/arf-dev/topup-lab/internal/payment/app"
+	paymentstore "github.com/arf-dev/topup-lab/internal/payment/store"
 	"github.com/arf-dev/topup-lab/internal/platform/postgres"
 	"github.com/go-chi/chi/v5"
 )
@@ -23,9 +26,13 @@ func main() {
 	if err != nil {
 		log.Fatalln(err)
 	}
-	orderStore := store.New(&pgPlatform)
-	orderSvc := app.New(&orderStore)
-	orderRest := rest.New(&orderSvc)
+	paymentStore := paymentstore.New(&pgPlatform)
+	paymentService := paymentapp.New(&paymentStore)
+
+	orderAdapter := orderadapter.New(&paymentService)
+	orderStore := orderstore.New(&pgPlatform)
+	orderSvc := orderapp.New(&orderStore, &orderAdapter)
+	orderRest := orderrest.New(&orderSvc)
 	if err := orderRest.Register(r); err != nil {
 		log.Fatalln(err)
 	}

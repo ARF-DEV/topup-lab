@@ -7,4 +7,8 @@ type (
 	PaymentListRequest    struct{}
 	PaymentListCommand    struct{}
 	PaymentListQuery      struct{}
+	CreatePaymentCommand  struct {
+		UserID  int64
+		OrderID int64
+	}
 )

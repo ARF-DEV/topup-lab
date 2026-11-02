@@ -24,3 +24,7 @@ func (svc *service) ProcessPayment(ctx context.Context, cmd payment.ProcessPayme
 func (svc *service) PaymentList(ctx context.Context, cmd payment.PaymentListCommand) error {
 	return nil
 }
+
+func (svc *service) CreatePayment(ctx context.Context, cmd payment.CreatePaymentCommand) error {
+	return nil
+}

@@ -36,15 +36,16 @@ type service struct {
 	paymentService PaymentService
 }
 
-func New(store OrderStorage) service {
+func New(store OrderStorage, paymentService PaymentService) service {
 	return service{
-		store: store,
+		store:          store,
+		paymentService: paymentService,
 	}
 }
 
 func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderCommand) error {
 	// TODO: expand once this project have multi-user
-	// TODO: Implement transaction
+	// TODO: either optimistic locking or pessemistic locking
 
 	_, err := svc.store.GetOrderWithIdempotencyKey(ctx, cmd.IdempotencyKey)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

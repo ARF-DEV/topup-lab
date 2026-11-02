@@ -45,10 +45,16 @@ func (o *fakeOrderStore) InsertOrder(ctx context.Context, userID int64, gameID i
 	return 0, o.errorOnInsertOrder
 }
 
+type fakePaymentService struct{}
+
+func (p *fakePaymentService) CreatePayment(ctx context.Context, userID, orderID int64, idempotencyKey string) (int, error) {
+	return 0, nil
+}
+
 func TestCreateOrder(t *testing.T) {
 	t.Run("success creating an order", func(t *testing.T) {
 		ctx := t.Context()
-		svc := New(&fakeOrderStore{})
+		svc := New(&fakeOrderStore{}, &fakePaymentService{})
 
 		err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
@@ -61,7 +67,7 @@ func TestCreateOrder(t *testing.T) {
 		ctx := t.Context()
 		svc := New(&fakeOrderStore{
 			errorOnInsertOrder: fmt.Errorf("error"),
-		})
+		}, &fakePaymentService{})
 
 		err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
@@ -72,8 +78,9 @@ func TestCreateOrder(t *testing.T) {
 
 	t.Run("handle idempotency correctly", func(t *testing.T) {
 		ctx := t.Context()
-		f := fakeOrderStore{}
-		svc := New(&f)
+		o := fakeOrderStore{}
+		p := fakePaymentService{}
+		svc := New(&o, &p)
 
 		err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
@@ -87,6 +94,6 @@ func TestCreateOrder(t *testing.T) {
 		})
 		assert.Nil(t, err)
 
-		assert.Equal(t, 1, int(f.createOrderCallsFreq["1"]), "craete order with the same idempotency should be called only once")
+		assert.Equal(t, 1, int(o.createOrderCallsFreq["1"]), "craete order with the same idempotency should be called only once")
 	})
 }
