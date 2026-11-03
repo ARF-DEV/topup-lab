@@ -11,7 +11,7 @@ var createOrdersTableQuery = `
 		game_id INTEGER not null,
 		status VARCHAR not null,
 		idempotency_key TEXT not null UNIQUE,	
-		created_at TIMESTAMPTZ not null,
+		created_at TIMESTAMPTZ not null default now(),
 		updated_at TIMESTAMPTZ
 	);`
 
@@ -35,7 +35,7 @@ func (store *Storage) Drop(ctx context.Context) error {
 
 func (store *Storage) execQueries(ctx context.Context, queries []string) error {
 	for _, q := range queries {
-		_, err := store.pgPlatform.Exec(ctx, q, nil)
+		_, err := store.pgPlatform.Exec(ctx, q)
 		if err != nil {
 			return err
 		}

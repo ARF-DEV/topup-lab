@@ -3,7 +3,10 @@ package rest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"reflect"
 	"strconv"
@@ -14,7 +17,7 @@ import (
 )
 
 type OrderService interface {
-	CreateOrder(ctx context.Context, cmd order.CreateOrderCommand) error
+	CreateOrder(ctx context.Context, cmd order.CreateOrderCommand) (int, error)
 	ListOrder(ctx context.Context, cmd order.OrderListCommand) (order.OrderListResult, error)
 }
 
@@ -64,10 +67,6 @@ func (rest *Rest) ListOrder(w http.ResponseWriter, r *http.Request) {
 	response.Send(w, response.OK, "success", result)
 }
 
-func (rest *Rest) CreateOrder(w http.ResponseWriter, r *http.Request) {
-	// TODO: create order endpoint
-}
-
 func (rest *Rest) parseListOrderRequest(r *http.Request) (dto order.OrderListDto, err error) {
 	q := r.URL.Query()
 	pageStr := q.Get("page")
@@ -75,13 +74,48 @@ func (rest *Rest) parseListOrderRequest(r *http.Request) (dto order.OrderListDto
 
 	dto.Page, err = strconv.ParseInt(pageStr, 10, 64)
 	if err != nil {
-		return dto, err
+		log.Println("[order][parseListOrderRequest] ParseInt on page:", err)
+		return dto, response.NewError(response.BadRequest, "Bad Request")
 	}
 
 	dto.Size, err = strconv.ParseInt(sizeStr, 10, 64)
 	if err != nil {
-		return dto, err
+		log.Println("[order][parseListOrderRequest] ParseInt on size:", err)
+		return dto, response.NewError(response.BadRequest, "Bad Request")
 	}
 
 	return dto, nil
+}
+
+func (rest *Rest) CreateOrder(w http.ResponseWriter, r *http.Request) {
+	req, err := rest.parseCreateOrderRequest(r)
+	if err != nil {
+		response.SendError(w, response.NewError(response.BadRequest, err.Error()))
+		return
+	}
+
+	orderID, err := rest.orderSvc.CreateOrder(r.Context(), order.CreateOrderCommand{
+		GameID:         req.GameID,
+		Amount:         req.Amount,
+		IdempotencyKey: req.IdempotencyKey,
+	})
+	if err != nil {
+		response.SendError(w, err)
+		return
+	}
+
+	response.Send(w, response.OK, "order created", orderID)
+}
+
+func (rest *Rest) parseCreateOrderRequest(r *http.Request) (order.CreateOrderRequest, error) {
+	o := order.CreateOrderRequest{}
+	if err := json.NewDecoder(r.Body).Decode(&o); err != nil {
+		return order.CreateOrderRequest{}, err
+	}
+
+	o.IdempotencyKey = r.Header.Get("X-Idempotency-Key")
+	if o.IdempotencyKey == "" {
+		return order.CreateOrderRequest{}, fmt.Errorf("X-Idempotency-Key is required")
+	}
+	return o, nil
 }

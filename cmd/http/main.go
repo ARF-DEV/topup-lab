@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -23,7 +24,9 @@ func main() {
 	ctx := context.Background()
 	r := chi.NewRouter()
 
-	pgPlatform, err := postgres.Open(ctx, "")
+	// TODO: refactor configs
+	dbHost := os.Getenv("DB_HOST")
+	pgPlatform, err := postgres.Open(ctx, dbHost)
 	if err != nil {
 		log.Fatalln(err)
 	}

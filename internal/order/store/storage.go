@@ -51,12 +51,12 @@ func (st *Storage) CountOrders(ctx context.Context, page, size int) (int, error)
 }
 
 var insertOrderQuery string = `
-	INSERT INTO orders (user_id, game_id, idempotency_key) VALUES ($1, $2, $3) RETURNING id;
+	INSERT INTO orders (user_id, game_id, idempotency_key, status) VALUES ($1, $2, $3, $4) RETURNING id;
 	`
 
 func (st *Storage) InsertOrder(ctx context.Context, userID int64, gameID int64, idempotencyKey string) (int, error) {
 	id := 0
-	if err := st.pgPlatform.Get(ctx, insertOrderQuery, &id, userID, gameID, idempotencyKey); err != nil {
+	if err := st.pgPlatform.Get(ctx, insertOrderQuery, &id, userID, gameID, idempotencyKey, order.Pending); err != nil {
 		return 0, err
 	}
 	return id, nil

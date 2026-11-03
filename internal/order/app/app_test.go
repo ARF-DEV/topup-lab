@@ -57,7 +57,7 @@ func TestCreateOrder(t *testing.T) {
 		ctx := t.Context()
 		svc := New(&fakeOrderStore{}, &fakePaymentService{})
 
-		err := svc.CreateOrder(ctx, order.CreateOrderCommand{
+		_, err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
 			Amount:         decimal.RequireFromString("1000"),
@@ -71,7 +71,7 @@ func TestCreateOrder(t *testing.T) {
 			errorOnInsertOrder: fmt.Errorf("error"),
 		}, &fakePaymentService{})
 
-		err := svc.CreateOrder(ctx, order.CreateOrderCommand{
+		_, err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
 			Amount:         decimal.RequireFromString("1000"),
@@ -85,14 +85,14 @@ func TestCreateOrder(t *testing.T) {
 		p := fakePaymentService{}
 		svc := New(&o, &p)
 
-		err := svc.CreateOrder(ctx, order.CreateOrderCommand{
+		_, err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
 			Amount:         decimal.RequireFromString("1000"),
 		})
 		assert.Nil(t, err)
 
-		err = svc.CreateOrder(ctx, order.CreateOrderCommand{
+		_, err = svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
 			Amount:         decimal.RequireFromString("1000"),

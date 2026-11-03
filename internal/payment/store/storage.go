@@ -20,7 +20,7 @@ func New(pgPlatform *postgres.PostgresPlatform) Storage {
 }
 
 var insertPaymentQuery string = `
-		INSERT INTO payment (user_id, order_id, amount, status, provider_ref, created_at)
+		INSERT INTO payments (user_id, order_id, amount, status, provider_ref, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6);
 	`
 

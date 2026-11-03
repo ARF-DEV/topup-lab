@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"uuid"
 
 	"github.com/shopspring/decimal"
 )
@@ -13,5 +14,6 @@ func New() PaymentProviderNoOp {
 }
 
 func (pp *PaymentProviderNoOp) InitiatePayment(ctx context.Context, amount decimal.Decimal) (string, error) {
-	return "", nil
+	refID := uuid.New()
+	return refID.String(), nil
 }

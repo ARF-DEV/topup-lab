@@ -44,16 +44,16 @@ func New(store OrderStorage, paymentService PaymentService) service {
 	}
 }
 
-func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderCommand) error {
+func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderCommand) (int, error) {
 	// TODO: expand once this project have multi-user
 	// TODO: either optimistic locking or pessemistic locking
 
-	_, err := svc.store.GetOrderWithIdempotencyKey(ctx, cmd.IdempotencyKey)
+	o, err := svc.store.GetOrderWithIdempotencyKey(ctx, cmd.IdempotencyKey)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		log.Printf("[order][CreateOrder] GetOrderWithIdempotencyKey: %v", err)
-		return err
+		return 0, err
 	} else if err == nil {
-		return nil
+		return int(o.ID), nil
 	}
 
 	orderID, err := svc.store.InsertOrder(
@@ -63,7 +63,7 @@ func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderComman
 		cmd.IdempotencyKey)
 	if err != nil {
 		log.Printf("[order][CreateOrder] InsertOrder: %v", err)
-		return err
+		return 0, err
 	}
 
 	if _, err := svc.paymentService.CreatePayment(
@@ -72,10 +72,10 @@ func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderComman
 		int64(orderID),
 		cmd.Amount); err != nil {
 		log.Printf("[order][CreateOrder] CreatePayment: %v", err)
-		return err
+		return 0, err
 	}
 
-	return nil
+	return orderID, nil
 }
 
 func (svc *service) ListOrder(ctx context.Context, cmd order.OrderListCommand) (order.OrderListResult, error) {

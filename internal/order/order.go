@@ -22,6 +22,12 @@ type (
 		GameID         int64
 		IdempotencyKey string
 	}
+	CreateOrderRequest struct {
+		Amount         decimal.Decimal `json:"amount"`
+		GameID         int64           `json:"game_id"`
+		IdempotencyKey string          `header:"X-Idempotency-Key"` // TODO: would be nice if we had a generic parse function for header, query, and body
+	}
+
 	OrderListDto struct {
 		Page int64 `json:"page"`
 		Size int64 `json:"size"`
