@@ -58,15 +58,24 @@ func SendError(w http.ResponseWriter, err error) {
 }
 
 func send(w http.ResponseWriter, resp response) {
-	j, err := json.Marshal(resp)
-	// TODO: log / trace error
-	if err != nil {
-		log.Printf("%v", err)
+	statusCode, ok := codeMap[resp.Code]
+	if ok {
+		w.WriteHeader(statusCode)
+	} else {
+		log.Printf("[response][send] : unhandled response code %s\n", resp.Code)
+		w.WriteHeader(http.StatusInternalServerError)
+		resp.Code = InternalError
 	}
 
-	// TODO: map ResponseCode to statusCode
-	w.WriteHeader(http.StatusOK)
+	j, _ := json.Marshal(resp)
 	if _, err := w.Write(j); err != nil {
 		log.Printf("%v", err)
 	}
+}
+
+var codeMap = map[ResponseCode]int{
+	InternalError: http.StatusInternalServerError,
+	OK:            http.StatusOK,
+	Accepted:      http.StatusAccepted,
+	BadRequest:    http.StatusBadRequest,
 }
