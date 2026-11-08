@@ -5,14 +5,15 @@ import (
 )
 
 var createOrdersTableQuery = `
-	CREATE TABLE IF NOT EXISTS orders (
+	CREATE TABLE orders (
 		id BIGSERIAL PRIMARY KEY,
 		user_id INTEGER not null,
 		game_id INTEGER not null,
-		status VARCHAR not null,
-		idempotency_key TEXT not null UNIQUE,	
+		status VARCHAR not null CHECK (status IN ('PENDING', 'PAID', 'FAILED')),
+		idempotency_key TEXT not null,	
 		created_at TIMESTAMPTZ not null default now(),
-		updated_at TIMESTAMPTZ
+		updated_at TIMESTAMPTZ,
+		UNIQUE (user_id, idempotency_key)
 	);`
 
 var dropOrdersTableQuery = `

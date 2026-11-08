@@ -20,11 +20,12 @@ func New(paymentSvc paymentServicePort) PaymentServiceAdapter {
 	}
 }
 
-func (p *PaymentServiceAdapter) CreatePayment(ctx context.Context, userID int64, orderID int64, amount decimal.Decimal) (int, error) {
+func (p *PaymentServiceAdapter) CreatePayment(ctx context.Context, userID int64, orderID int64, idempotencyKey string, amount decimal.Decimal) (int, error) {
 	err := p.paymentSvc.CreatePayment(ctx, payment.CreatePaymentCommand{
-		UserID:  userID,
-		OrderID: orderID,
-		Amount:  amount,
+		UserID:         userID,
+		OrderID:        orderID,
+		Amount:         amount,
+		IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
 		return 0, err

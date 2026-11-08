@@ -51,15 +51,20 @@ func (st *Storage) CountOrders(ctx context.Context, page, size int) (int, error)
 }
 
 var insertOrderQuery string = `
-	INSERT INTO orders (user_id, game_id, idempotency_key, status) VALUES ($1, $2, $3, $4) RETURNING id;
+	INSERT INTO orders (user_id, game_id, idempotency_key, status) VALUES ($1, $2, $3, $4) 
+	ON CONFLICT (user_id, idempotency_key) DO NOTHING;
 	`
 
-func (st *Storage) InsertOrder(ctx context.Context, userID int64, gameID int64, idempotencyKey string) (int, error) {
-	id := 0
-	if err := st.pgPlatform.Get(ctx, insertOrderQuery, &id, userID, gameID, idempotencyKey, order.Pending); err != nil {
-		return 0, err
+func (st *Storage) InsertOrder(ctx context.Context, userID int64, gameID int64, status order.OrderStatus, idempotencyKey string) (bool, error) {
+	r, err := st.pgPlatform.Exec(ctx, insertOrderQuery, userID, gameID, idempotencyKey, status)
+	if err != nil {
+		return false, err
 	}
-	return id, nil
+	c, err := r.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return c == 1, nil
 }
 
 var getOrderWithIdempotencyKeyQuery string = `
@@ -67,10 +72,11 @@ var getOrderWithIdempotencyKeyQuery string = `
 	id, user_id, game_id, status, idempotency_key, created_at, updated_at 
 	FROM orders
 	WHERE idempotency_key = $1
+	AND user_id = $2
 	LIMIT 1;
 	`
 
-func (st *Storage) GetOrderWithIdempotencyKey(ctx context.Context, idempotencyKey string) (or order.Order, err error) {
-	err = st.pgPlatform.Get(ctx, getOrderWithIdempotencyKeyQuery, &or, idempotencyKey)
+func (st *Storage) GetOrderWithIdempotencyKey(ctx context.Context, userID int64, idempotencyKey string) (or order.Order, err error) {
+	err = st.pgPlatform.Get(ctx, getOrderWithIdempotencyKeyQuery, &or, idempotencyKey, userID)
 	return
 }

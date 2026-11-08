@@ -10,6 +10,7 @@ import (
 type OrderStatus string
 
 const (
+	Initiated OrderStatus = "INITIATED"
 	Pending   OrderStatus = "PENDING"
 	Paid      OrderStatus = "PAID"
 	Failed    OrderStatus = "FAILED"

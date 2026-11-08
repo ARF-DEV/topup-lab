@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"log"
 
@@ -24,12 +22,12 @@ type OrderStorage interface {
 	FindOrders(ctx context.Context, page int, size int) ([]order.Order, error)
 	CountOrders(ctx context.Context, page int, size int) (int, error)
 	// TODO: once we have authentication we can do away with userID as an argument and use context instead
-	InsertOrder(ctx context.Context, userID int64, gameID int64, idempotencyKey string) (int, error)
-	GetOrderWithIdempotencyKey(ctx context.Context, idempotencyKey string) (order.Order, error)
+	InsertOrder(ctx context.Context, userID int64, gameID int64, status order.OrderStatus, idempotencyKey string) (bool, error)
+	GetOrderWithIdempotencyKey(ctx context.Context, userID int64, idempotencyKey string) (order.Order, error)
 }
 
 type PaymentService interface {
-	CreatePayment(ctx context.Context, userID int64, orderID int64, amount decimal.Decimal) (int, error)
+	CreatePayment(ctx context.Context, userID int64, orderID int64, idempotencyKey string, amount decimal.Decimal) (int, error)
 }
 
 type service struct {
@@ -46,36 +44,34 @@ func New(store OrderStorage, paymentService PaymentService) service {
 
 func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderCommand) (int, error) {
 	// TODO: expand once this project have multi-user
-	// TODO: either optimistic locking or pessemistic locking
-
-	o, err := svc.store.GetOrderWithIdempotencyKey(ctx, cmd.IdempotencyKey)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.Printf("[order][CreateOrder] GetOrderWithIdempotencyKey: %v", err)
-		return 0, err
-	} else if err == nil {
-		return int(o.ID), nil
-	}
-
-	orderID, err := svc.store.InsertOrder(
+	_, err := svc.store.InsertOrder(
 		ctx,
 		int64(singleUserID),
 		cmd.GameID,
+		order.Pending,
 		cmd.IdempotencyKey)
 	if err != nil {
 		log.Printf("[order][CreateOrder] InsertOrder: %v", err)
-		return 0, err
+		return 0, response.NewError(response.InternalError, "Internal Server Error")
+	}
+
+	o, err := svc.store.GetOrderWithIdempotencyKey(ctx, int64(singleUserID), cmd.IdempotencyKey)
+	if err != nil {
+		log.Printf("[order][CreateOrder] GetOrderWithIdempotencyKey: %v", err)
+		return 0, response.NewError(response.InternalError, "Internal Server Error")
 	}
 
 	if _, err := svc.paymentService.CreatePayment(
 		ctx,
 		int64(singleUserID),
-		int64(orderID),
+		int64(o.ID),
+		cmd.IdempotencyKey,
 		cmd.Amount); err != nil {
 		log.Printf("[order][CreateOrder] CreatePayment: %v", err)
-		return 0, err
+		return 0, response.NewError(response.InternalError, "Internal Server Error")
 	}
 
-	return orderID, nil
+	return int(o.ID), nil
 }
 
 func (svc *service) ListOrder(ctx context.Context, cmd order.OrderListCommand) (order.OrderListResult, error) {
@@ -96,7 +92,7 @@ func (svc *service) ListOrder(ctx context.Context, cmd order.OrderListCommand) (
 	}
 	for _, o := range orders {
 		result.Items = append(result.Items, order.OrderResult{
-			o.ID, o.Status, o.CreatedAt, o.UpdatedAt,
+			ID: o.ID, Status: o.Status, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,
 		})
 	}
 
