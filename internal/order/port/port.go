@@ -1,4 +1,4 @@
-package adapter
+package port
 
 import (
 	"context"
@@ -7,20 +7,21 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-type paymentServicePort interface {
+type paymentService interface {
 	CreatePayment(ctx context.Context, cmd payment.CreatePaymentCommand) error
 }
-type PaymentServiceAdapter struct {
-	paymentSvc paymentServicePort
+
+type PaymentServicePort struct {
+	paymentSvc paymentService
 }
 
-func New(paymentSvc paymentServicePort) PaymentServiceAdapter {
-	return PaymentServiceAdapter{
+func New(paymentSvc paymentService) PaymentServicePort {
+	return PaymentServicePort{
 		paymentSvc: paymentSvc,
 	}
 }
 
-func (p *PaymentServiceAdapter) CreatePayment(ctx context.Context, userID int64, orderID int64, idempotencyKey string, amount decimal.Decimal) (int, error) {
+func (p *PaymentServicePort) CreatePayment(ctx context.Context, userID int64, orderID int64, idempotencyKey string, amount decimal.Decimal) (int, error) {
 	err := p.paymentSvc.CreatePayment(ctx, payment.CreatePaymentCommand{
 		UserID:         userID,
 		OrderID:        orderID,

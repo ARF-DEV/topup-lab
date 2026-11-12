@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"time"
 
-	orderadapter "github.com/arf-dev/topup-lab/internal/order/adapter"
 	orderapp "github.com/arf-dev/topup-lab/internal/order/app"
+	orderport "github.com/arf-dev/topup-lab/internal/order/port"
 	orderrest "github.com/arf-dev/topup-lab/internal/order/rest"
 	orderstore "github.com/arf-dev/topup-lab/internal/order/store"
 	paymentadapter "github.com/arf-dev/topup-lab/internal/payment/adapter"
@@ -34,7 +34,7 @@ func main() {
 	paymentStore := paymentstore.New(&pgPlatform)
 	paymentService := paymentapp.New(&paymentProviderNoOp, &paymentStore)
 
-	orderAdapter := orderadapter.New(&paymentService)
+	orderAdapter := orderport.New(&paymentService)
 	orderStore := orderstore.New(&pgPlatform)
 	orderSvc := orderapp.New(&orderStore, &orderAdapter)
 	orderRest := orderrest.New(&orderSvc)
