@@ -3,8 +3,10 @@
 package order
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"sync"
 	"testing"
 
 	"github.com/arf-dev/topup-lab/internal/order"
@@ -20,24 +22,101 @@ import (
 )
 
 func TestCreateOrder(t *testing.T) {
-	orderStore, paymentStore := Setup(t)
+	t.Run("happy path: create order", func(t *testing.T) {
+		orderStore, paymentStore := Setup(t)
 
-	ctx := t.Context()
-	paymentProvider := paymentadapter.New()
-	paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
-	orderAdapter := orderport.New(&paymentSvc)
-	orderSvc := orderapp.New(&orderStore, &orderAdapter)
+		ctx := t.Context()
+		paymentProvider := paymentadapter.New()
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
 
-	orderId, err := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
-		Amount:         decimal.RequireFromString("1000"),
-		IdempotencyKey: "1",
-		GameID:         1,
+		_, err := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+			Amount:         decimal.RequireFromString("1000"),
+			IdempotencyKey: "1",
+			GameID:         1,
+		})
+		c, _ := orderStore.CountOrders(ctx)
+		p, _ := paymentStore.CountPayments(ctx)
+
+		assert.NoError(t, err)
+		assert.Equal(t, 1, c)
+		assert.Equal(t, int64(1), p)
+
+		TearDown(t, orderStore, paymentStore)
 	})
-	assert.NoError(t, err)
 
-	TearDown(t, orderStore, paymentStore)
+	t.Run("create order: sequential call with the same IdempotencyKey", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := paymentadapter.New()
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
 
-	fmt.Println(orderId)
+		// Act
+		_, err1 := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+			Amount:         decimal.RequireFromString("1000"),
+			IdempotencyKey: "1",
+			GameID:         1,
+		})
+		_, err2 := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+			Amount:         decimal.RequireFromString("1000"),
+			IdempotencyKey: "1",
+			GameID:         1,
+		})
+		c, _ := orderStore.CountOrders(ctx)
+		p, _ := paymentStore.CountPayments(ctx)
+
+		// Assert
+		assert.NoError(t, err1)
+		assert.NoError(t, err2)
+		assert.Equal(t, 1, c)
+		assert.Equal(t, int64(1), p)
+
+		TearDown(t, orderStore, paymentStore)
+	})
+
+	t.Run("create order: parallel call with the same IdempotencyKey", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := paymentadapter.New()
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
+		n := 100
+		errChan := make(chan error, n)
+
+		// Act
+		wg := sync.WaitGroup{}
+		for range n {
+			wg.Add(1)
+			go func(ctx context.Context) {
+				defer wg.Done()
+				_, err1 := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+					Amount:         decimal.RequireFromString("1000"),
+					IdempotencyKey: "1",
+					GameID:         1,
+				})
+				errChan <- err1
+			}(ctx)
+
+		}
+		wg.Wait()
+
+		// Assert
+		c, _ := orderStore.CountOrders(ctx)
+		p, _ := paymentStore.CountPayments(ctx)
+		for range n {
+			assert.NoError(t, <-errChan)
+		}
+		assert.Equal(t, 1, c)
+		assert.Equal(t, int64(1), p)
+
+		TearDown(t, orderStore, paymentStore)
+	})
 }
 
 func Setup(t *testing.T) (orderstore.Storage, paymentstore.Storage) {
