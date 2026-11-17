@@ -9,126 +9,89 @@ import (
 	"github.com/arf-dev/topup-lab/internal/order"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-type userIDIdempSet struct {
-	userID int64
-	idemp  string
-}
 type fakeOrderStore struct {
-	userIDIdempSet    map[userIDIdempSet]order.Order
-	insertErrorStates []error // record error state on insert n'th call
-	insertErrorID     int
+	genID     int
+	orderList []order.Order
 
-	getOrderErrorStates []error // record error state on insert n'th call
-	getErrorID          int
-
-	findOrderErrorStates []error
-	findOrderErrorID     int
-
-	countOrderErrorStates []error
-	countOrderErrorID     int
+	errorOnInsertOrder                bool
+	errorOnGetOrderWithIdempotencyKey bool
+	errorOnFindOrders                 bool
+	errorOnCountOrders                bool
 }
 
-func (o *fakeOrderStore) recordOrderCreate(userID int64, gameID int64, idempotencyKey string, status order.OrderStatus) {
-	if o.userIDIdempSet == nil {
-		o.userIDIdempSet = map[userIDIdempSet]order.Order{}
+func (o *fakeOrderStore) recordOrderCreate(userID int64, gameID int64, idempotencyKey string, status order.OrderStatus, amount decimal.Decimal) {
+	o.genID++
+	if o.orderList == nil {
+		o.orderList = []order.Order{}
 	}
-	o.userIDIdempSet[userIDIdempSet{userID: userID, idemp: idempotencyKey}] = order.Order{UserID: userID, IdempotencyKey: idempotencyKey, Status: status, GameID: gameID}
+	o.orderList = append(o.orderList, order.Order{ID: int64(o.genID), UserID: userID, IdempotencyKey: idempotencyKey, Status: status, GameID: gameID, Amount: amount})
 }
 
 func (o *fakeOrderStore) FindOrders(ctx context.Context, page int, size int) ([]order.Order, error) {
-	defer func() {
-		o.findOrderErrorID++
-	}()
-	if len(o.findOrderErrorStates) > 0 {
-		e := o.findOrderErrorStates[o.findOrderErrorID]
-		if e != nil {
-			return nil, e
-		}
+	if o.errorOnFindOrders {
+		return nil, fmt.Errorf("generic")
 	}
-	l := []order.Order{}
-	for _, v := range o.userIDIdempSet {
-		l = append(l, v)
-	}
+	l := o.orderList
 	offset := (page - 1) * size
 
 	return l[offset:min(len(l), offset+size)], nil
 }
 
-func (o *fakeOrderStore) CountOrders(ctx context.Context, page int, size int) (int, error) {
-	defer func() {
-		o.countOrderErrorID++
-	}()
-	if len(o.countOrderErrorStates) > 0 {
-		e := o.countOrderErrorStates[o.countOrderErrorID]
-		if e != nil {
-			return 0, e
-		}
+func (o *fakeOrderStore) CountOrders(ctx context.Context) (int, error) {
+	if o.errorOnCountOrders {
+		return 0, fmt.Errorf("generic")
 	}
-	l := []order.Order{}
-	for _, v := range o.userIDIdempSet {
-		l = append(l, v)
-	}
-	return len(l), nil
+	return len(o.orderList), nil
 }
 
 func (o *fakeOrderStore) GetOrderWithIdempotencyKey(ctx context.Context, userID int64, idempotencyKey string) (order.Order, error) {
-	defer func() {
-		o.getErrorID++
-	}()
-	if len(o.getOrderErrorStates) > 0 {
-		e := o.getOrderErrorStates[o.getErrorID]
-		if e != nil {
-			return order.Order{}, e
-		}
+	if o.errorOnGetOrderWithIdempotencyKey {
+		return order.Order{}, fmt.Errorf("generic")
 	}
-	or, ok := o.userIDIdempSet[userIDIdempSet{userID, idempotencyKey}]
-	if ok {
-		return or, nil
+	for _, v := range o.orderList {
+		if v.UserID == userID && v.IdempotencyKey == idempotencyKey {
+			return v, nil
+		}
 	}
 	return order.Order{}, sql.ErrNoRows
 }
 
-func (o *fakeOrderStore) InsertOrder(ctx context.Context, userID int64, gameID int64, status order.OrderStatus, idempotencyKey string) (bool, error) {
-	defer func() {
-		o.insertErrorID++
-	}()
-	if len(o.insertErrorStates) > 0 {
-		e := o.insertErrorStates[o.insertErrorID]
-		if e != nil {
-			return false, e
+func (o *fakeOrderStore) InsertOrder(ctx context.Context, userID int64, gameID int64, status order.OrderStatus, idempotencyKey string, amount decimal.Decimal) (bool, error) {
+	if o.errorOnInsertOrder {
+		return false, fmt.Errorf("generic")
+	}
+	for _, v := range o.orderList {
+		if v.UserID == userID && v.IdempotencyKey == idempotencyKey {
+			return false, nil
 		}
 	}
-	_, ok := o.userIDIdempSet[userIDIdempSet{userID, idempotencyKey}]
-	if ok {
-		return false, nil
-	}
-	o.recordOrderCreate(userID, gameID, idempotencyKey, status)
+	o.recordOrderCreate(userID, gameID, idempotencyKey, status, amount)
 	return true, nil
 }
 
+type createPaymentCall struct {
+	userID, orderID int64
+	idempotencyKey  string
+	amount          decimal.Decimal
+}
 type fakePaymentService struct {
-	createPaymentCallFreq    map[int]int
-	createPaymentErrorStates []error
-	createPaymentID          int
+	createPaymentCalls   []createPaymentCall
+	errorOnCreatePayment bool
 }
 
 func (p *fakePaymentService) CreatePayment(ctx context.Context, userID, orderID int64, idempotencyKey string, amount decimal.Decimal) (int, error) {
-	defer func() {
-		p.createPaymentID++
-	}()
-	if len(p.createPaymentErrorStates) > 0 {
-		e := p.createPaymentErrorStates[p.createPaymentID]
-		if e != nil {
-			return 0, e
-		}
+	p.createPaymentCalls = append(p.createPaymentCalls, createPaymentCall{
+		userID:         userID,
+		orderID:        orderID,
+		idempotencyKey: idempotencyKey,
+		amount:         amount,
+	})
+	if p.errorOnCreatePayment {
+		return 0, fmt.Errorf("generic")
 	}
-	if p.createPaymentCallFreq == nil {
-		p.createPaymentCallFreq = map[int]int{}
-	}
-	p.createPaymentCallFreq[int(orderID)]++
-
 	return 0, nil
 }
 
@@ -136,37 +99,51 @@ func TestCreateOrder(t *testing.T) {
 	t.Run("success creating an order", func(t *testing.T) {
 		ctx := t.Context()
 		o := fakeOrderStore{}
-		svc := New(&o, &fakePaymentService{})
+		p := fakePaymentService{}
+		svc := New(&o, &p)
 
-		_, err := svc.CreateOrder(ctx, order.CreateOrderCommand{
+		id, err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
 			Amount:         decimal.RequireFromString("1000"),
 		})
 		assert.Nil(t, err)
+		require.Len(t, o.orderList, 1)
 
-		or := o.userIDIdempSet[userIDIdempSet{int64(singleUserID), "1"}]
+		or := o.orderList[0]
 		assert.Equal(t, int64(1), or.GameID)
+		assert.Equal(t, 1, id)
 		assert.Equal(t, order.Pending, or.Status)
+		assert.Equal(t, decimal.RequireFromString("1000"), or.Amount)
+
+		require.Len(t, p.createPaymentCalls, 1)
+		assert.Equal(t, createPaymentCall{
+			userID:         int64(singleUserID),
+			orderID:        or.ID,
+			idempotencyKey: "1",
+			amount:         decimal.RequireFromString("1000"),
+		}, p.createPaymentCalls[0])
 	})
 
 	t.Run("return error on failed create query", func(t *testing.T) {
 		ctx := t.Context()
-		svc := New(&fakeOrderStore{
-			insertErrorStates: []error{fmt.Errorf("error")},
-		}, &fakePaymentService{})
+		o := fakeOrderStore{errorOnInsertOrder: true}
+		p := fakePaymentService{}
+		svc := New(&o, &p)
 		_, err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
 			Amount:         decimal.RequireFromString("1000"),
 		})
 		assert.Error(t, err)
+		assert.Len(t, o.orderList, 0)
+		assert.Len(t, p.createPaymentCalls, 0)
 	})
 	t.Run("error on get order", func(t *testing.T) {
 		ctx := t.Context()
-		svc := New(&fakeOrderStore{
-			getOrderErrorStates: []error{fmt.Errorf("error")},
-		}, &fakePaymentService{})
+		o := fakeOrderStore{errorOnGetOrderWithIdempotencyKey: true}
+		p := fakePaymentService{}
+		svc := New(&o, &p)
 
 		_, err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
@@ -174,19 +151,23 @@ func TestCreateOrder(t *testing.T) {
 			Amount:         decimal.RequireFromString("1000"),
 		})
 		assert.Error(t, err)
+		assert.Len(t, o.orderList, 1)
+		assert.Len(t, p.createPaymentCalls, 0)
 	})
 	t.Run("error on create payment", func(t *testing.T) {
 		ctx := t.Context()
-		svc := New(&fakeOrderStore{}, &fakePaymentService{
-			createPaymentErrorStates: []error{fmt.Errorf("error")},
-		})
+		o := fakeOrderStore{}
+		p := fakePaymentService{errorOnCreatePayment: true}
 
+		svc := New(&o, &p)
 		_, err := svc.CreateOrder(ctx, order.CreateOrderCommand{
 			GameID:         1,
 			IdempotencyKey: "1",
 			Amount:         decimal.RequireFromString("1000"),
 		})
 		assert.Error(t, err)
+		assert.Len(t, o.orderList, 1)
+		assert.Len(t, p.createPaymentCalls, 1)
 	})
 }
 
@@ -211,9 +192,7 @@ func TestListOrder(t *testing.T) {
 	})
 	t.Run("return error on get list", func(t *testing.T) {
 		ctx := t.Context()
-		o := fakeOrderStore{
-			findOrderErrorStates: []error{fmt.Errorf("error")},
-		}
+		o := fakeOrderStore{errorOnFindOrders: true}
 		svc := New(&o, &fakePaymentService{})
 		_, _ = svc.CreateOrder(ctx, order.CreateOrderCommand{Amount: decimal.RequireFromString("1000"), GameID: 1, IdempotencyKey: "1"})
 		_, _ = svc.CreateOrder(ctx, order.CreateOrderCommand{Amount: decimal.RequireFromString("1000"), GameID: 1, IdempotencyKey: "3"})
@@ -229,9 +208,7 @@ func TestListOrder(t *testing.T) {
 	})
 	t.Run("return error on count list", func(t *testing.T) {
 		ctx := t.Context()
-		o := fakeOrderStore{
-			countOrderErrorStates: []error{fmt.Errorf("error")},
-		}
+		o := fakeOrderStore{errorOnCountOrders: true}
 		svc := New(&o, &fakePaymentService{})
 		_, _ = svc.CreateOrder(ctx, order.CreateOrderCommand{Amount: decimal.RequireFromString("1000"), GameID: 1, IdempotencyKey: "1"})
 		_, _ = svc.CreateOrder(ctx, order.CreateOrderCommand{Amount: decimal.RequireFromString("1000"), GameID: 1, IdempotencyKey: "3"})

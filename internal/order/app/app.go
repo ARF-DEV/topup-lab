@@ -20,9 +20,9 @@ var (
 
 type OrderStorage interface {
 	FindOrders(ctx context.Context, page int, size int) ([]order.Order, error)
-	CountOrders(ctx context.Context, page int, size int) (int, error)
+	CountOrders(ctx context.Context) (int, error)
 	// TODO: once we have authentication we can do away with userID as an argument and use context instead
-	InsertOrder(ctx context.Context, userID int64, gameID int64, status order.OrderStatus, idempotencyKey string) (bool, error)
+	InsertOrder(ctx context.Context, userID int64, gameID int64, status order.OrderStatus, idempotencyKey string, amount decimal.Decimal) (bool, error)
 	GetOrderWithIdempotencyKey(ctx context.Context, userID int64, idempotencyKey string) (order.Order, error)
 }
 
@@ -49,7 +49,8 @@ func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderComman
 		int64(singleUserID),
 		cmd.GameID,
 		order.Pending,
-		cmd.IdempotencyKey)
+		cmd.IdempotencyKey,
+		cmd.Amount)
 	if err != nil {
 		log.Printf("[order][CreateOrder] InsertOrder: %v", err)
 		return 0, response.NewError(response.InternalError, "Internal Server Error")
@@ -80,7 +81,7 @@ func (svc *service) ListOrder(ctx context.Context, cmd order.OrderListCommand) (
 		log.Printf("[order][ListOrders] FindOrders: %v", err)
 		return order.OrderListResult{}, response.NewError(response.InternalError, "internal server error")
 	}
-	count, err := svc.store.CountOrders(ctx, int(cmd.Page), int(cmd.Size))
+	count, err := svc.store.CountOrders(ctx)
 	if err != nil {
 		log.Printf("[order][CountOrders] FindOrders: %v", err)
 		return order.OrderListResult{}, response.NewError(response.InternalError, "internal server error")
