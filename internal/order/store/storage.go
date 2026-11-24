@@ -6,6 +6,7 @@ import (
 	"github.com/arf-dev/topup-lab/internal/order"
 	"github.com/arf-dev/topup-lab/internal/order/app"
 	"github.com/arf-dev/topup-lab/internal/platform/postgres"
+	"github.com/shopspring/decimal"
 )
 
 type Storage struct {
@@ -22,7 +23,7 @@ func New(pgPlatform *postgres.PostgresPlatform) Storage {
 
 var findOrdersQuery string = `
 	SELECT 
-	id, user_id, game_id, status, idempotency_key, created_at, updated_at 
+	id, user_id, game_id, status, amount, idempotency_key, created_at, updated_at 
 	FROM orders
 	OFFSET $1 LIMIT $2;`
 
@@ -40,7 +41,7 @@ var countOrdersQuery string = `
 	SELECT COUNT(*) FROM orders;
 	`
 
-func (st *Storage) CountOrders(ctx context.Context, page, size int) (int, error) {
+func (st *Storage) CountOrders(ctx context.Context) (int, error) {
 	count := uint64(0)
 
 	if err := st.pgPlatform.Get(ctx, countOrdersQuery, &count); err != nil {
@@ -51,12 +52,12 @@ func (st *Storage) CountOrders(ctx context.Context, page, size int) (int, error)
 }
 
 var insertOrderQuery string = `
-	INSERT INTO orders (user_id, game_id, idempotency_key, status) VALUES ($1, $2, $3, $4) 
+	INSERT INTO orders (user_id, game_id, idempotency_key, status, amount) VALUES ($1, $2, $3, $4, $5) 
 	ON CONFLICT (user_id, idempotency_key) DO NOTHING;
 	`
 
-func (st *Storage) InsertOrder(ctx context.Context, userID int64, gameID int64, status order.OrderStatus, idempotencyKey string) (bool, error) {
-	r, err := st.pgPlatform.Exec(ctx, insertOrderQuery, userID, gameID, idempotencyKey, status)
+func (st *Storage) InsertOrder(ctx context.Context, userID int64, gameID int64, status order.OrderStatus, idempotencyKey string, amount decimal.Decimal) (bool, error) {
+	r, err := st.pgPlatform.Exec(ctx, insertOrderQuery, userID, gameID, idempotencyKey, status, amount)
 	if err != nil {
 		return false, err
 	}

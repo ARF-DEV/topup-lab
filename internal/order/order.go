@@ -54,12 +54,17 @@ type (
 		TotalSize int64 `json:"total_size"`
 	}
 	Order struct {
-		ID             int64       `db:"id"`
-		UserID         int64       `db:"user_id"`
-		GameID         int64       `db:"game_id"`
-		Status         OrderStatus `db:"status"`
-		IdempotencyKey string      `db:"idempotency_key"`
-		CreatedAt      time.Time   `db:"created_at"`
-		UpdatedAt      pq.NullTime `db:"updated_at"`
+		ID             int64           `db:"id"`
+		UserID         int64           `db:"user_id"`
+		GameID         int64           `db:"game_id"`
+		Status         OrderStatus     `db:"status"`
+		IdempotencyKey string          `db:"idempotency_key"`
+		CreatedAt      time.Time       `db:"created_at"`
+		UpdatedAt      pq.NullTime     `db:"updated_at"`
+		Amount         decimal.Decimal `db:"amount"`
 	}
 )
+
+func (cmd *CreateOrderCommand) IsEqual(order Order) bool {
+	return cmd.Amount.Equal(order.Amount) && cmd.GameID == order.GameID && cmd.IdempotencyKey == order.IdempotencyKey
+}

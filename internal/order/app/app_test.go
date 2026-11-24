@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/arf-dev/topup-lab/internal/order"
+	"github.com/arf-dev/topup-lab/internal/platform/http/response"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -107,9 +108,9 @@ func TestCreateOrder(t *testing.T) {
 			IdempotencyKey: "1",
 			Amount:         decimal.RequireFromString("1000"),
 		})
+
 		assert.Nil(t, err)
 		require.Len(t, o.orderList, 1)
-
 		or := o.orderList[0]
 		assert.Equal(t, int64(1), or.GameID)
 		assert.Equal(t, 1, id)
@@ -138,6 +139,42 @@ func TestCreateOrder(t *testing.T) {
 		assert.Error(t, err)
 		assert.Len(t, o.orderList, 0)
 		assert.Len(t, p.createPaymentCalls, 0)
+	})
+	t.Run("conflict error on create order with the same idewmpotencyKey but different body", func(t *testing.T) {
+		ctx := t.Context()
+		o := fakeOrderStore{}
+		p := fakePaymentService{}
+		svc := New(&o, &p)
+
+		_, err := svc.CreateOrder(ctx, order.CreateOrderCommand{
+			GameID:         1,
+			IdempotencyKey: "1",
+			Amount:         decimal.RequireFromString("1000"),
+		})
+		assert.Nil(t, err)
+		_, err = svc.CreateOrder(ctx, order.CreateOrderCommand{
+			GameID:         2,
+			IdempotencyKey: "1",
+			Amount:         decimal.RequireFromString("1000"),
+		})
+		assert.NotNil(t, err)
+		assert.ErrorIs(t, err, response.NewError(response.Conflict, "conflict on the same idempotency key"))
+
+		// assert that the only order created is the first one
+		require.Len(t, o.orderList, 1)
+		or := o.orderList[0]
+		assert.Equal(t, int64(1), or.GameID)
+		assert.Equal(t, decimal.RequireFromString("1000"), or.Amount)
+		assert.Equal(t, order.Pending, or.Status)
+
+		// assert that create paykment only called once
+		require.Len(t, p.createPaymentCalls, 1)
+		assert.Equal(t, createPaymentCall{
+			userID:         int64(singleUserID),
+			orderID:        or.ID,
+			idempotencyKey: "1",
+			amount:         decimal.RequireFromString("1000"),
+		}, p.createPaymentCalls[0])
 	})
 	t.Run("error on get order", func(t *testing.T) {
 		ctx := t.Context()

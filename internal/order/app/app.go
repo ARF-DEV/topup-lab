@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 
 	"github.com/arf-dev/topup-lab/internal/order"
 	"github.com/arf-dev/topup-lab/internal/order/rest"
@@ -44,7 +45,7 @@ func New(store OrderStorage, paymentService PaymentService) service {
 
 func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderCommand) (int, error) {
 	// TODO: expand once this project have multi-user
-	_, err := svc.store.InsertOrder(
+	isAffected, err := svc.store.InsertOrder(
 		ctx,
 		int64(singleUserID),
 		cmd.GameID,
@@ -55,11 +56,19 @@ func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderComman
 		log.Printf("[order][CreateOrder] InsertOrder: %v", err)
 		return 0, response.NewError(response.InternalError, "Internal Server Error")
 	}
+	if !isAffected {
+		log.Printf("[order][CreateOrder] the same order already inserted")
+	}
 
 	o, err := svc.store.GetOrderWithIdempotencyKey(ctx, int64(singleUserID), cmd.IdempotencyKey)
 	if err != nil {
 		log.Printf("[order][CreateOrder] GetOrderWithIdempotencyKey: %v", err)
 		return 0, response.NewError(response.InternalError, "Internal Server Error")
+	}
+
+	if !isAffected && !cmd.IsEqual(o) {
+		log.Printf("[order][CreateOrder] conflict detected, idempotencyKey: %v", cmd.IdempotencyKey)
+		return 0, response.NewError(response.Conflict, "conflict on the same idempotency key")
 	}
 
 	if _, err := svc.paymentService.CreatePayment(
@@ -99,7 +108,7 @@ func (svc *service) ListOrder(ctx context.Context, cmd order.OrderListCommand) (
 
 	result.Meta.Page = cmd.Page
 	result.Meta.Size = cmd.Size
-	result.Meta.TotalPage = (int64(count) / int64(cmd.Size)) + 1
+	result.Meta.TotalPage = int64(math.Ceil(float64(count) / float64(cmd.Size)))
 	result.Meta.TotalSize = int64(count)
 
 	return result, nil
