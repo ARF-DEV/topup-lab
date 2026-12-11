@@ -88,15 +88,16 @@ func TestCreateOrder(t *testing.T) {
 		orderSvc := orderapp.New(&orderStore, &orderAdapter)
 		n := 100
 		errChan := make(chan error, n)
+		defer close(errChan)
 
 		// Act
 		wg := sync.WaitGroup{}
-		for range n {
+		for i := range n {
 			wg.Add(1)
 			go func(ctx context.Context) {
 				defer wg.Done()
 				_, err1 := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
-					Amount:         decimal.RequireFromString("1000"),
+					Amount:         decimal.NewFromInt(int64(1000 + (i * 100))),
 					IdempotencyKey: "1",
 					GameID:         1,
 				})
@@ -110,7 +111,10 @@ func TestCreateOrder(t *testing.T) {
 		c, _ := orderStore.CountOrders(ctx)
 		p, _ := paymentStore.CountPayments(ctx)
 		for range n {
-			assert.NoError(t, <-errChan)
+			e := <-errChan
+			if !assert.NoError(t, e) {
+				t.Fatalf("error found: %v", e)
+			}
 		}
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
@@ -130,8 +134,16 @@ func Setup(t *testing.T) (orderstore.Storage, paymentstore.Storage) {
 	assert.NoError(t, err)
 	paymentStore := paymentstore.New(&pgPlatform)
 	orderStore := orderstore.New(&pgPlatform)
-	assert.NoError(t, paymentStore.Init(ctx))
-	assert.NoError(t, orderStore.Init(ctx))
+
+	TearDown(t, orderStore, paymentStore)
+	err = paymentStore.Init(ctx)
+	if !assert.NoError(t, err) {
+		t.Fatalf("error on init paymentStore: %v", err)
+	}
+	err = orderStore.Init(ctx)
+	if !assert.NoError(t, err) {
+		t.Fatalf("error on init orderStore: %v", err)
+	}
 	return orderStore, paymentStore
 }
 

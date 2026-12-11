@@ -5,15 +5,17 @@ import (
 )
 
 var createPaymentsTableQuery string = `
-	CREATE TABLE IF NOT EXISTS payments (
+	CREATE TABLE payments (
 		id BIGSERIAL PRIMARY KEY,
 		user_id INTEGER not null,
 		order_id INTEGER not null,
-		amount VARCHAR not null,
+		amount VARCHAR not null CHECK (amount::decimal > 0),
 		status VARCHAR not null,
-		provider_ref TEXT not null UNIQUE,	
+		provider_ref TEXT,	
 		created_at TIMESTAMPTZ not null default now(),
-		updated_at TIMESTAMPTZ
+		updated_at TIMESTAMPTZ,
+		UNIQUE (user_id, order_id),
+		UNIQUE (provider_ref)
 	);`
 
 var dropPaymentsTableQuery = `

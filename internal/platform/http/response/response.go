@@ -12,8 +12,10 @@ type ResponseCode string
 const (
 	OK            ResponseCode = "OK"
 	Accepted      ResponseCode = "Accepted"
+	Created       ResponseCode = "Created"
 	BadRequest    ResponseCode = "Bad Request"
 	InternalError ResponseCode = "Internal Error"
+	Conflict      ResponseCode = "Conflict"
 )
 
 type apiError struct {
@@ -78,4 +80,6 @@ var codeMap = map[ResponseCode]int{
 	OK:            http.StatusOK,
 	Accepted:      http.StatusAccepted,
 	BadRequest:    http.StatusBadRequest,
+	Created:       http.StatusCreated,
+	Conflict:      http.StatusConflict,
 }

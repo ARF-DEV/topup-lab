@@ -13,57 +13,96 @@ import (
 )
 
 type fakePaymentProvider struct {
-	paymentMap map[string]decimal.Decimal
+	paymentMap map[string]string
+	failStates []bool
+	stateID    int
 	failed     bool
 }
 
-func (pp *fakePaymentProvider) InitiatePayment(ctx context.Context, amount decimal.Decimal) (string, error) {
+func (pp *fakePaymentProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal) (string, error) {
+	if pp.paymentMap == nil {
+		pp.paymentMap = map[string]string{}
+	}
+	if v, ok := pp.paymentMap[idempotencyKey]; ok {
+		return v, nil
+	}
+	if len(pp.failStates) != 0 && (pp.stateID < len(pp.failStates) && pp.failStates[pp.stateID]) {
+		pp.stateID++
+		return "", errors.New("fail state")
+	}
 	if pp.failed {
 		return "", fmt.Errorf("generic error")
 	}
+	pp.stateID++
 	t := uuid.New()
+	pp.paymentMap[idempotencyKey] = t.String()
 	return t.String(), nil
 }
 
+type paymentKey struct {
+	userID  int64
+	orderID int64
+}
 type fakePaymentStore struct {
-	store  []payment.Payment
-	failed bool
+	store      map[paymentKey]payment.Payment
+	failStates []bool // false will succeed true will return error
+	stateID    int
+	failed     bool
 }
 
-func (ps *fakePaymentStore) InsertPayment(ctx context.Context, userID int64, orderID int64, refID string, amount decimal.Decimal) error {
-	if ps.failed {
-		return errors.New("generic error")
+func (ps *fakePaymentStore) InsertPayment(ctx context.Context, userID int64, orderID int64, refID *string, amount decimal.Decimal, status payment.PaymentStatus) (bool, error) {
+	if ps.store == nil {
+		ps.store = map[paymentKey]payment.Payment{}
 	}
-	ps.store = append(ps.store, payment.Payment{
+	if len(ps.failStates) != 0 && (ps.stateID < len(ps.failStates) && ps.failStates[ps.stateID]) {
+		ps.stateID++
+		return false, errors.New("fail state")
+	}
+	if ps.failed {
+		return false, errors.New("generic error")
+	}
+	if p, exists := ps.store[paymentKey{userID, orderID}]; exists {
+		if p.Status == string(payment.PaymentStatusInit) && p.ProviderRef == nil {
+			p.Status = string(status)
+			p.ProviderRef = refID
+			ps.store[paymentKey{userID, orderID}] = p
+			return true, nil
+		}
+		return false, nil
+	}
+	ps.store[paymentKey{userID, orderID}] = payment.Payment{
 		UserID:      userID,
 		OrderID:     orderID,
 		ProviderRef: refID,
-		Amount:      amount.String(),
-	})
-	return nil
+		Amount:      amount,
+		Status:      string(status),
+	}
+	ps.stateID++
+	return true, nil
 }
 
 func TestCreatePayment(t *testing.T) {
 	t.Run("successfully creating payment", func(t *testing.T) {
 		ctx := t.Context()
-		fStore := fakePaymentStore{
-			store: make([]payment.Payment, 0, 10),
-		}
+		fStore := fakePaymentStore{}
 		svc := New(&fakePaymentProvider{}, &fStore)
 		amount, _ := decimal.NewFromString("1000")
+		idemKey := uuid.New().String()
 
 		err := svc.CreatePayment(ctx, payment.CreatePaymentCommand{
-			UserID:  1,
-			OrderID: 2,
-			Amount:  amount,
+			UserID:         1,
+			OrderID:        2,
+			Amount:         amount,
+			IdempotencyKey: idemKey,
 		})
 		assert.Nil(t, err)
 
 		assert.Len(t, fStore.store, 1)
-		p := fStore.store[0]
+		p := fStore.store[paymentKey{1, 2}]
 		assert.Equal(t, int64(1), p.UserID)
 		assert.Equal(t, int64(2), p.OrderID)
-		assert.Equal(t, "1000", p.Amount)
+		assert.Equal(t, decimal.RequireFromString("1000"), p.Amount)
+		assert.Equal(t, "PENDING", p.Status)
 	})
 
 	t.Run("InitiatePayment Failed", func(t *testing.T) {
@@ -71,33 +110,34 @@ func TestCreatePayment(t *testing.T) {
 		fProvider := fakePaymentProvider{
 			failed: true,
 		}
-		fStore := fakePaymentStore{
-			store: make([]payment.Payment, 0, 10),
-		}
+		fStore := fakePaymentStore{}
 		svc := New(&fProvider, &fStore)
 		amount, _ := decimal.NewFromString("1000")
+		idemKey := uuid.New().String()
 		err := svc.CreatePayment(ctx, payment.CreatePaymentCommand{
-			UserID:  1,
-			OrderID: 2,
-			Amount:  amount,
+			UserID:         1,
+			OrderID:        2,
+			Amount:         amount,
+			IdempotencyKey: idemKey,
 		})
-		assert.Error(t, err, payment.ErrPaymentInitiation)
+		assert.ErrorIs(t, err, payment.ErrPaymentInitiation)
 	})
 
 	t.Run("Insert Payment Failed", func(t *testing.T) {
 		ctx := t.Context()
 		fProvider := fakePaymentProvider{}
 		fStore := fakePaymentStore{
-			store:  make([]payment.Payment, 0, 10),
 			failed: true,
 		}
 		svc := New(&fProvider, &fStore)
 		amount, _ := decimal.NewFromString("1000")
+		idemKey := uuid.New().String()
 		err := svc.CreatePayment(ctx, payment.CreatePaymentCommand{
-			UserID:  1,
-			OrderID: 2,
-			Amount:  amount,
+			UserID:         1,
+			OrderID:        2,
+			Amount:         amount,
+			IdempotencyKey: idemKey,
 		})
-		assert.Error(t, err, payment.ErrInternalServer)
+		assert.ErrorIs(t, err, payment.ErrInternalServer)
 	})
 }
