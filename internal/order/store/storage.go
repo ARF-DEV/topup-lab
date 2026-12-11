@@ -70,7 +70,7 @@ func (st *Storage) InsertOrder(ctx context.Context, userID int64, gameID int64, 
 
 var getOrderWithIdempotencyKeyQuery string = `
 	SELECT 
-	id, user_id, game_id, status, idempotency_key, created_at, updated_at 
+	id, user_id, game_id, status, idempotency_key, created_at, updated_at, amount
 	FROM orders
 	WHERE idempotency_key = $1
 	AND user_id = $2
