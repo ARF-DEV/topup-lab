@@ -19,6 +19,7 @@ import (
 	"github.com/arf-dev/topup-lab/internal/platform/postgres"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCreateOrder(t *testing.T) {
@@ -46,7 +47,7 @@ func TestCreateOrder(t *testing.T) {
 		TearDown(t, orderStore, paymentStore)
 	})
 
-	t.Run("create order: sequential call with the same IdempotencyKey", func(t *testing.T) {
+	t.Run("create order: sequential call with the same IdempotencyKey and body", func(t *testing.T) {
 		// Arrange
 		orderStore, paymentStore := Setup(t)
 		ctx := t.Context()
@@ -77,8 +78,38 @@ func TestCreateOrder(t *testing.T) {
 
 		TearDown(t, orderStore, paymentStore)
 	})
+	t.Run("create order: sequential call with the same IdempotencyKey but different body", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := paymentadapter.New()
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
 
-	t.Run("create order: parallel call with the same IdempotencyKey", func(t *testing.T) {
+		// Act
+		_, err1 := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+			Amount:         decimal.RequireFromString("1000"),
+			IdempotencyKey: "1",
+			GameID:         1,
+		})
+		_, err2 := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+			Amount:         decimal.RequireFromString("2000"),
+			IdempotencyKey: "1",
+			GameID:         1,
+		})
+		c, _ := orderStore.CountOrders(ctx)
+		p, _ := paymentStore.CountPayments(ctx)
+
+		// Assert
+		assert.NoError(t, err1)
+		assert.Error(t, err2)
+		assert.Equal(t, 1, c)
+		assert.Equal(t, int64(1), p)
+
+		TearDown(t, orderStore, paymentStore)
+	})
+	t.Run("create order: parallel call with the same IdempotencyKey and body", func(t *testing.T) {
 		// Arrange
 		orderStore, paymentStore := Setup(t)
 		ctx := t.Context()
@@ -92,12 +123,12 @@ func TestCreateOrder(t *testing.T) {
 
 		// Act
 		wg := sync.WaitGroup{}
-		for i := range n {
+		for range n {
 			wg.Add(1)
 			go func(ctx context.Context) {
 				defer wg.Done()
 				_, err1 := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
-					Amount:         decimal.NewFromInt(int64(1000 + (i * 100))),
+					Amount:         decimal.NewFromInt(int64(1000)),
 					IdempotencyKey: "1",
 					GameID:         1,
 				})
@@ -121,6 +152,57 @@ func TestCreateOrder(t *testing.T) {
 
 		TearDown(t, orderStore, paymentStore)
 	})
+
+	t.Run("create order: parallel call with the same IdempotencyKey but different body", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := paymentadapter.New()
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
+		n := 100
+		errChan := make(chan error, n)
+		defer close(errChan)
+
+		// Act
+		wg := sync.WaitGroup{}
+		for i := range n {
+			wg.Add(1)
+			go func(ctx context.Context) {
+				defer wg.Done()
+				_, err1 := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+					Amount:         decimal.NewFromInt(int64(1000 * i)),
+					IdempotencyKey: "1",
+					GameID:         1,
+				})
+				errChan <- err1
+			}(ctx)
+
+		}
+		wg.Wait()
+
+		// Assert
+		c, _ := orderStore.CountOrders(ctx)
+		p, _ := paymentStore.CountPayments(ctx)
+		success := 0
+		fail := 0
+		for range n {
+			e := <-errChan
+			if e == nil {
+				success++
+			} else {
+				fail++
+			}
+		}
+
+		assert.Equal(t, 1, success, "success operations should be equal to 1")
+		assert.Equal(t, n-1, fail, "fail operations should be equal to n-1")
+		assert.Equal(t, 1, c)
+		assert.Equal(t, int64(1), p)
+
+		TearDown(t, orderStore, paymentStore)
+	})
 }
 
 func Setup(t *testing.T) (orderstore.Storage, paymentstore.Storage) {
@@ -131,7 +213,7 @@ func Setup(t *testing.T) (orderstore.Storage, paymentstore.Storage) {
 
 	connStr := fmt.Sprintf("postgresql://%s:%s@localhost:5432/%s?sslmode=disable", dbUser, dbPassword, dbName)
 	pgPlatform, err := postgres.Open(ctx, connStr)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	paymentStore := paymentstore.New(&pgPlatform)
 	orderStore := orderstore.New(&pgPlatform)
 
@@ -149,6 +231,6 @@ func Setup(t *testing.T) (orderstore.Storage, paymentstore.Storage) {
 
 func TearDown(t *testing.T, orderStore orderstore.Storage, paymentStore paymentstore.Storage) {
 	ctx := t.Context()
-	assert.NoError(t, orderStore.Drop(ctx))
-	assert.NoError(t, paymentStore.Drop(ctx))
+	require.NoError(t, orderStore.Drop(ctx))
+	require.NoError(t, paymentStore.Drop(ctx))
 }

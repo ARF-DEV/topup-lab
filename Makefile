@@ -19,12 +19,12 @@ test.setup.up:
 test.setup.down:
 	cd ./infrastructure & docker compose --project-directory ${INFRASTRUCTURE_PATH} down --remove-orphans
 
-test.integration: test.setup.up
+test.integration:
 	${ENV_LOCAL_TEST}	\
 		go test -tags=integration -count=1 ${INTEGRATION_TEST_PATH}
 
 
-test.integration.debug: test.setup.up
+test.integration.debug:
 	${ENV_LOCAL_TEST}	\
 		go test -tags=integration -count=1 -v ${INTEGRATION_TEST_PATH}
 
