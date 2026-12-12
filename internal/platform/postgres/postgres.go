@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	_ "github.com/lib/pq"
 
@@ -18,6 +19,9 @@ func Open(ctx context.Context, connString string) (PostgresPlatform, error) {
 	if err != nil {
 		return PostgresPlatform{}, err
 	}
+	db.SetMaxOpenConns(20) // Must be far less than PostgreSQL's max_connections (100)
+	db.SetMaxIdleConns(10)
+	db.SetConnMaxLifetime(time.Hour)
 
 	pg := PostgresPlatform{
 		db: db,
