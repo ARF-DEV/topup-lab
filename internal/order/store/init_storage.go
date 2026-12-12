@@ -5,12 +5,12 @@ import (
 )
 
 var createOrdersTableQuery = `
-	CREATE TABLE orders (
+	CREATE TABLE IF NOT EXISTS orders (
 		id BIGSERIAL PRIMARY KEY,
 		user_id INTEGER not null,
 		game_id INTEGER not null,
 		status VARCHAR not null CHECK (status IN ('PENDING', 'PAID', 'FAILED')),
-	  amount VARCHAR not null CHECK (amount::decimal > 0),
+	  amount VARCHAR not null CHECK (amount::decimal >= 0),
 		idempotency_key TEXT not null,	
 		created_at TIMESTAMPTZ not null default now(),
 		updated_at TIMESTAMPTZ,

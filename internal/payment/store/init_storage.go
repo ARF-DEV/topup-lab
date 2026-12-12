@@ -5,11 +5,11 @@ import (
 )
 
 var createPaymentsTableQuery string = `
-	CREATE TABLE payments (
+	CREATE TABLE IF NOT EXISTS payments (
 		id BIGSERIAL PRIMARY KEY,
 		user_id INTEGER not null,
 		order_id INTEGER not null,
-		amount VARCHAR not null CHECK (amount::decimal > 0),
+		amount VARCHAR not null CHECK (amount::decimal >= 0),
 		status VARCHAR not null,
 		provider_ref TEXT,	
 		created_at TIMESTAMPTZ not null default now(),
