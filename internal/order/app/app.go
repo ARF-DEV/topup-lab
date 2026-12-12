@@ -85,6 +85,7 @@ func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderComman
 }
 
 func (svc *service) ListOrder(ctx context.Context, cmd order.OrderListCommand) (order.OrderListResult, error) {
+	cmd.Normalized()
 	orders, err := svc.store.FindOrders(ctx, int(cmd.Page), int(cmd.Size))
 	if err != nil {
 		log.Printf("[order][ListOrders] FindOrders: %v", err)

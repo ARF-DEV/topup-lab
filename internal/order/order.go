@@ -68,3 +68,8 @@ type (
 func (cmd *CreateOrderCommand) IsEqual(order Order) bool {
 	return cmd.Amount.Equal(order.Amount) && cmd.GameID == order.GameID && cmd.IdempotencyKey == order.IdempotencyKey
 }
+
+func (cmd *OrderListCommand) Normalized() {
+	cmd.Page = max(1, cmd.Page)
+	cmd.Size = max(1, cmd.Size)
+}

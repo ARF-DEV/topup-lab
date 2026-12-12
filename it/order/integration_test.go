@@ -22,12 +22,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type spyProvider struct {
+	calls []string
+	pr    paymentadapter.PaymentProviderNoOp
+}
+
+func (p *spyProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal) (string, error) {
+	p.calls = append(p.calls, "initiate_payment")
+	return p.pr.InitiatePayment(ctx, idempotencyKey, amount)
+}
+
+func newSpyProvider() spyProvider {
+	return spyProvider{
+		pr: paymentadapter.New(),
+	}
+}
+
 func TestCreateOrder(t *testing.T) {
 	t.Run("happy path: create order", func(t *testing.T) {
 		orderStore, paymentStore := Setup(t)
 
 		ctx := t.Context()
-		paymentProvider := paymentadapter.New()
+		paymentProvider := newSpyProvider()
 		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
 		orderAdapter := orderport.New(&paymentSvc)
 		orderSvc := orderapp.New(&orderStore, &orderAdapter)
@@ -38,11 +54,10 @@ func TestCreateOrder(t *testing.T) {
 			GameID:         1,
 		})
 		c, _ := orderStore.CountOrders(ctx)
-		p, _ := paymentStore.CountPayments(ctx)
 
 		assert.NoError(t, err)
 		assert.Equal(t, 1, c)
-		assert.Equal(t, int64(1), p)
+		assert.Contains(t, paymentProvider.calls, "initiate_payment")
 
 		TearDown(t, orderStore, paymentStore)
 	})
@@ -51,7 +66,7 @@ func TestCreateOrder(t *testing.T) {
 		// Arrange
 		orderStore, paymentStore := Setup(t)
 		ctx := t.Context()
-		paymentProvider := paymentadapter.New()
+		paymentProvider := newSpyProvider()
 		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
 		orderAdapter := orderport.New(&paymentSvc)
 		orderSvc := orderapp.New(&orderStore, &orderAdapter)
@@ -73,6 +88,8 @@ func TestCreateOrder(t *testing.T) {
 		// Assert
 		assert.NoError(t, err1)
 		assert.NoError(t, err2)
+		assert.Len(t, paymentProvider.calls, 1)
+		assert.Contains(t, paymentProvider.calls, "initiate_payment")
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
 
@@ -202,6 +219,54 @@ func TestCreateOrder(t *testing.T) {
 		assert.Equal(t, int64(1), p)
 
 		TearDown(t, orderStore, paymentStore)
+	})
+}
+
+func TestListOrder(t *testing.T) {
+	t.Run("list order success", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := paymentadapter.New()
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
+
+		// Act
+		res, err := orderSvc.ListOrder(ctx, order.OrderListCommand{
+			Page: 1,
+			Size: 2,
+		})
+
+		// Assert
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), res.Meta.Page) // only checks the meta calculation
+		assert.Equal(t, int64(0), res.Meta.TotalPage)
+		assert.Equal(t, int64(0), res.Meta.TotalSize)
+		assert.Equal(t, int64(2), res.Meta.Size)
+	})
+	t.Run("list order page 0", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := paymentadapter.New()
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
+
+		// Act
+		res, err := orderSvc.ListOrder(ctx, order.OrderListCommand{
+			Page: 0,
+			Size: 0,
+		})
+
+		// Assert
+		require.NoError(t, err)                  // should return no error
+		assert.Equal(t, int64(1), res.Meta.Page) // only checks the meta calculation
+		assert.Equal(t, int64(1), res.Meta.Size)
+		assert.Equal(t, int64(0), res.Meta.TotalPage)
+		assert.Equal(t, int64(0), res.Meta.TotalSize)
+		assert.Len(t, res.Items, 0)
 	})
 }
 
