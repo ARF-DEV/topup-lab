@@ -17,9 +17,11 @@ type fakePaymentProvider struct {
 	failStates []bool
 	stateID    int
 	failed     bool
+	calls      []string
 }
 
 func (pp *fakePaymentProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal) (string, error) {
+	pp.calls = append(pp.calls, "initiate_payment")
 	if pp.paymentMap == nil {
 		pp.paymentMap = map[string]string{}
 	}
@@ -48,9 +50,11 @@ type fakePaymentStore struct {
 	failStates []bool // false will succeed true will return error
 	stateID    int
 	failed     bool
+	calls      []string
 }
 
 func (ps *fakePaymentStore) InsertPayment(ctx context.Context, userID int64, orderID int64, refID *string, amount decimal.Decimal, status payment.PaymentStatus) (bool, error) {
+	ps.calls = append(ps.calls, "insert_payment")
 	if ps.store == nil {
 		ps.store = map[paymentKey]payment.Payment{}
 	}
@@ -85,7 +89,8 @@ func TestCreatePayment(t *testing.T) {
 	t.Run("successfully creating payment", func(t *testing.T) {
 		ctx := t.Context()
 		fStore := fakePaymentStore{}
-		svc := New(&fakePaymentProvider{}, &fStore)
+		fProvider := fakePaymentProvider{}
+		svc := New(&fProvider, &fStore)
 		amount, _ := decimal.NewFromString("1000")
 		idemKey := uuid.New().String()
 
@@ -95,9 +100,11 @@ func TestCreatePayment(t *testing.T) {
 			Amount:         amount,
 			IdempotencyKey: idemKey,
 		})
-		assert.Nil(t, err)
 
+		assert.Nil(t, err)
 		assert.Len(t, fStore.store, 1)
+		assert.Contains(t, fProvider.calls, "initiate_payment", "initiate payment is called")
+		assert.Contains(t, fStore.calls, "insert_payment", "insert payment is called")
 		p := fStore.store[paymentKey{1, 2}]
 		assert.Equal(t, int64(1), p.UserID)
 		assert.Equal(t, int64(2), p.OrderID)
@@ -120,6 +127,9 @@ func TestCreatePayment(t *testing.T) {
 			Amount:         amount,
 			IdempotencyKey: idemKey,
 		})
+
+		assert.Contains(t, fProvider.calls, "initiate_payment", "initiate payment is called")
+		assert.Contains(t, fStore.calls, "insert_payment", "insert payment is called")
 		assert.ErrorIs(t, err, payment.ErrPaymentInitiation)
 	})
 
@@ -138,6 +148,7 @@ func TestCreatePayment(t *testing.T) {
 			Amount:         amount,
 			IdempotencyKey: idemKey,
 		})
+		assert.Contains(t, fStore.calls, "insert_payment", "insert payment is called")
 		assert.ErrorIs(t, err, payment.ErrInternalServer)
 	})
 }

@@ -90,6 +90,7 @@ func (rest *Rest) parseListOrderRequest(r *http.Request) (dto order.OrderListDto
 func (rest *Rest) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	req, err := rest.parseCreateOrderRequest(r)
 	if err != nil {
+		log.Printf("error when parsing json string %v", err)
 		response.SendError(w, response.NewError(response.BadRequest, err.Error()))
 		return
 	}

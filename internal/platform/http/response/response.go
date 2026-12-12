@@ -34,32 +34,33 @@ func NewError(code ResponseCode, message string) error {
 	}
 }
 
-type response struct {
+type Response struct {
 	Code    ResponseCode `json:"code"`
 	Message string       `json:"message"`
 	Data    any          `json:"data"`
 }
 
 func Send(w http.ResponseWriter, code ResponseCode, message string, data any) {
-	response := response{code, message, data}
+	response := Response{code, message, data}
 	send(w, response)
 }
 
 func SendError(w http.ResponseWriter, err error) {
-	response := response{}
+	response := Response{}
 	switch e := err.(type) {
 	case apiError:
 		response.Message = e.message
 		response.Code = e.code
 	default:
-		response.Message = e.Error()
+		log.Printf("unclassified error detected: %v", e.Error())
+		response.Message = string(InternalError)
 		response.Code = InternalError
 	}
 
 	send(w, response)
 }
 
-func send(w http.ResponseWriter, resp response) {
+func send(w http.ResponseWriter, resp Response) {
 	statusCode, ok := codeMap[resp.Code]
 	if ok {
 		w.WriteHeader(statusCode)
