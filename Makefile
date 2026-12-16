@@ -26,7 +26,7 @@ test.integration:
 
 test.integration.debug:
 	${ENV_LOCAL_TEST}	\
-		go test -tags=integration -timeout=5s -count=1 -v ${INTEGRATION_TEST_PATH}
+		go test -tags=integration -count=1 -v ${INTEGRATION_TEST_PATH}
 
 
 

@@ -125,7 +125,7 @@ func TestCreateOrder(t *testing.T) {
 		// Arrange
 		orderStore, paymentStore := Setup(t)
 		ctx := t.Context()
-		paymentProvider := paymentadapter.New()
+		paymentProvider := newSpyProvider()
 		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
 		orderAdapter := orderport.New(&paymentSvc)
 		orderSvc := orderapp.New(&orderStore, &orderAdapter)
@@ -161,13 +161,15 @@ func TestCreateOrder(t *testing.T) {
 		}
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
+		assert.Len(t, paymentProvider.calls, 1)
+		assert.Contains(t, paymentProvider.calls, "initiate_payment")
 	})
 
 	t.Run("create order: parallel call with the same IdempotencyKey but different body", func(t *testing.T) {
 		// Arrange
 		orderStore, paymentStore := Setup(t)
 		ctx := t.Context()
-		paymentProvider := paymentadapter.New()
+		paymentProvider := newSpyProvider()
 		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
 		orderAdapter := orderport.New(&paymentSvc)
 		orderSvc := orderapp.New(&orderStore, &orderAdapter)
@@ -210,6 +212,8 @@ func TestCreateOrder(t *testing.T) {
 		assert.Equal(t, n-1, fail, "fail operations should be equal to n-1")
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
+		assert.Len(t, paymentProvider.calls, 1)
+		assert.Contains(t, paymentProvider.calls, "initiate_payment")
 	})
 }
 

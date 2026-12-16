@@ -43,6 +43,7 @@ func (svc *service) CreatePayment(ctx context.Context, cmd payment.CreatePayment
 		return payment.ErrInternalServer
 	}
 	if !isAffected {
+		log.Printf("[payment][CreatePayment] Payment already inserted: %v %v", cmd.UserID, cmd.OrderID)
 		return nil
 	}
 	// generate its own id instead of using idempotencyKey,
@@ -54,6 +55,7 @@ func (svc *service) CreatePayment(ctx context.Context, cmd payment.CreatePayment
 		return payment.ErrPaymentInitiation
 	}
 
+	// TODO: create update payment methods
 	_, err = svc.store.InsertPayment(ctx, cmd.UserID, cmd.OrderID, &refID, cmd.Amount, payment.PaymentStatusPending)
 	if err != nil {
 		log.Printf("[payment][CreatePayment] InsertPayment: %v", err)

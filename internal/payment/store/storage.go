@@ -27,7 +27,9 @@ var insertPaymentQuery string = `
 		SET 
 		provider_ref = excluded.provider_ref, 
 		status = excluded.status 
-		WHERE payments.provider_ref IS NULL AND payments.status = $7;
+		WHERE payments.provider_ref IS NULL 
+		AND payments.status = $7 
+		AND payments.status != excluded.status;
 	`
 
 func (store *Storage) InsertPayment(ctx context.Context, userID int64, orderID int64, providerRef *string, amount decimal.Decimal, status payment.PaymentStatus) (bool, error) {
