@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -58,8 +59,6 @@ func TestCreateOrder(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, 1, c)
 		assert.Contains(t, paymentProvider.calls, "initiate_payment")
-
-		TearDown(t, orderStore, paymentStore)
 	})
 
 	t.Run("create order: sequential call with the same IdempotencyKey and body", func(t *testing.T) {
@@ -92,8 +91,6 @@ func TestCreateOrder(t *testing.T) {
 		assert.Contains(t, paymentProvider.calls, "initiate_payment")
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
-
-		TearDown(t, orderStore, paymentStore)
 	})
 	t.Run("create order: sequential call with the same IdempotencyKey but different body", func(t *testing.T) {
 		// Arrange
@@ -123,8 +120,6 @@ func TestCreateOrder(t *testing.T) {
 		assert.Error(t, err2)
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
-
-		TearDown(t, orderStore, paymentStore)
 	})
 	t.Run("create order: parallel call with the same IdempotencyKey and body", func(t *testing.T) {
 		// Arrange
@@ -166,8 +161,6 @@ func TestCreateOrder(t *testing.T) {
 		}
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
-
-		TearDown(t, orderStore, paymentStore)
 	})
 
 	t.Run("create order: parallel call with the same IdempotencyKey but different body", func(t *testing.T) {
@@ -217,8 +210,6 @@ func TestCreateOrder(t *testing.T) {
 		assert.Equal(t, n-1, fail, "fail operations should be equal to n-1")
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
-
-		TearDown(t, orderStore, paymentStore)
 	})
 }
 
@@ -244,6 +235,54 @@ func TestListOrder(t *testing.T) {
 		assert.Equal(t, int64(0), res.Meta.TotalPage)
 		assert.Equal(t, int64(0), res.Meta.TotalSize)
 		assert.Equal(t, int64(2), res.Meta.Size)
+	})
+	t.Run("list order should return items in consistent ordering", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := paymentadapter.New()
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
+		for i := range 100 {
+			_, err := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+				Amount:         decimal.RequireFromString("1000"),
+				IdempotencyKey: strconv.Itoa(i),
+				GameID:         1,
+			})
+			require.NoError(t, err)
+		}
+
+		// Act
+		res1, err := orderSvc.ListOrder(ctx, order.OrderListCommand{
+			Page: 1,
+			Size: 13,
+		})
+
+		require.NoError(t, err)
+		b, err := orderStore.UpdateOrderStatus(ctx, 3, order.Paid)
+		require.True(t, b)
+		require.NoError(t, err)
+		b, err = orderStore.UpdateOrderStatus(ctx, 5, order.Paid)
+		require.True(t, b)
+		require.NoError(t, err)
+
+		res2, err := orderSvc.ListOrder(ctx, order.OrderListCommand{
+			Page: 1,
+			Size: 13,
+		})
+		require.NoError(t, err)
+
+		// Assert
+		listIds1 := []int64{}
+		listIds2 := []int64{}
+		for _, o := range res1.Items {
+			listIds1 = append(listIds1, o.ID)
+		}
+		for _, o := range res2.Items {
+			listIds2 = append(listIds2, o.ID)
+		}
+		assert.Equal(t, listIds1, listIds2, "ordering should be consistent across calls")
 	})
 	t.Run("list order page 0", func(t *testing.T) {
 		// Arrange
@@ -291,11 +330,16 @@ func Setup(t *testing.T) (orderstore.Storage, paymentstore.Storage) {
 	if !assert.NoError(t, err) {
 		t.Fatalf("error on init orderStore: %v", err)
 	}
+
+	// Register TearDown
+	t.Cleanup(func() {
+		TearDown(t, orderStore, paymentStore)
+	})
 	return orderStore, paymentStore
 }
 
 func TearDown(t *testing.T, orderStore orderstore.Storage, paymentStore paymentstore.Storage) {
-	ctx := t.Context()
+	ctx := context.Background()
 	require.NoError(t, orderStore.Drop(ctx))
 	require.NoError(t, paymentStore.Drop(ctx))
 }

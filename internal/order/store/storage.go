@@ -25,6 +25,7 @@ var findOrdersQuery string = `
 	SELECT 
 	id, user_id, game_id, status, amount, idempotency_key, created_at, updated_at 
 	FROM orders
+	ORDER BY id desc
 	OFFSET $1 LIMIT $2;`
 
 func (st *Storage) FindOrders(ctx context.Context, page, size int) (orders []order.Order, err error) {
@@ -80,4 +81,23 @@ var getOrderWithIdempotencyKeyQuery string = `
 func (st *Storage) GetOrderWithIdempotencyKey(ctx context.Context, userID int64, idempotencyKey string) (or order.Order, err error) {
 	err = st.pgPlatform.Get(ctx, getOrderWithIdempotencyKeyQuery, &or, idempotencyKey, userID)
 	return
+}
+
+var updateOrderQuery string = `
+	UPDATE orders
+	set
+	updated_at = now(),
+	status = $2 
+	where id = $1`
+
+func (st *Storage) UpdateOrderStatus(ctx context.Context, id int64, status order.OrderStatus) (bool, error) {
+	r, err := st.pgPlatform.Exec(ctx, updateOrderQuery, id, status)
+	if err != nil {
+		return false, err
+	}
+	c, err := r.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return c == 1, nil
 }
