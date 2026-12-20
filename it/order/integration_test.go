@@ -240,7 +240,66 @@ func TestListOrder(t *testing.T) {
 		assert.Equal(t, int64(0), res.Meta.TotalSize)
 		assert.Equal(t, int64(2), res.Meta.Size)
 	})
-	t.Run("list order should return items in consistent ordering", func(t *testing.T) {
+	t.Run("combination of all pages == full set of orders, and the sort orders are descending by id", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := paymentadapter.New()
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
+		orderCmds := []order.CreateOrderCommand{
+			{
+				Amount:         decimal.RequireFromString("1000"),
+				IdempotencyKey: "1",
+				GameID:         1,
+			},
+			{
+				Amount:         decimal.RequireFromString("1000"),
+				IdempotencyKey: "3",
+				GameID:         1,
+			},
+			{
+				Amount:         decimal.RequireFromString("1000"),
+				IdempotencyKey: "5",
+				GameID:         1,
+			},
+			{
+				Amount:         decimal.RequireFromString("1000"),
+				IdempotencyKey: "22",
+				GameID:         1,
+			},
+		}
+		for _, v := range orderCmds {
+			_, err := orderSvc.CreateOrder(ctx, v)
+			require.NoError(t, err)
+		}
+
+		// Act
+		res1, err := orderSvc.ListOrder(ctx, order.OrderListCommand{
+			Page: 1,
+			Size: 2,
+		})
+		require.NoError(t, err)
+		res2, err := orderSvc.ListOrder(ctx, order.OrderListCommand{
+			Page: 2,
+			Size: 2,
+		})
+		require.NoError(t, err)
+
+		// Assert
+		expectedIDs := []int64{
+			4, 3, 2, 1,
+		}
+		actualIDs := []int64{}
+		for _, o := range append(res1.Items, res2.Items...) {
+			actualIDs = append(actualIDs, o.ID)
+		}
+		assert.Equal(t, expectedIDs, actualIDs, "res1 + res2 shold equal to the fullset of data")
+		assert.Greater(t, actualIDs[0], actualIDs[2], "sort order are descending")
+	})
+
+	t.Run("list order should return items in consistent ordering between calls", func(t *testing.T) {
 		// Arrange
 		orderStore, paymentStore := Setup(t)
 		ctx := t.Context()
