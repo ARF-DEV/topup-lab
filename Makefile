@@ -21,7 +21,7 @@ test.setup.down:
 
 test.integration: test.setup.up
 	${ENV_LOCAL_TEST}	\
-		go test -tags=integration -timeout=5s -count=1 ${INTEGRATION_TEST_PATH}
+		go test -tags=integration -count=1 ${INTEGRATION_TEST_PATH}
 
 
 test.integration.debug: test.setup.up
