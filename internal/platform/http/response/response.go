@@ -63,6 +63,7 @@ func SendError(w http.ResponseWriter, err error) {
 }
 
 func send(w http.ResponseWriter, resp Response) {
+	w.Header().Set("Content-Type", "application/json")
 	statusCode, ok := codeMap[resp.Code]
 	if ok {
 		w.WriteHeader(statusCode)
