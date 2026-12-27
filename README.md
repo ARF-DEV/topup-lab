@@ -36,6 +36,7 @@ GET /orders  ──▶ order/rest ──▶ order/app ──▶ order/store (ORD
 | `DB_HOST` | — (required) | PostgreSQL connection string, e.g. `postgres://testing:***@localhost:5432/theproject?sslmode=disable` |
 | `ADDR` | `:8080` | HTTP listen address |
 | `SHUTDOWN_TIMEOUT` | `10s` | How long in-flight requests may finish after SIGTERM/SIGINT |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
 Loaded and validated in `internal/platform/config`; the process refuses to start with a missing `DB_HOST`.
 
@@ -65,7 +66,15 @@ The same key with the same body returns the existing order id and does not creat
 
 Newest first (`ORDER BY id DESC`). Values below 1 are normalised to 1.
 
-`GET /hello` is a liveness ping. `POST /webhooks/payment` is a placeholder that returns `501`.
+### Ops endpoints
+
+| Endpoint | Returns |
+|---|---|
+| `GET /healthz` | `200 {"status":"ok"}` while the process is up |
+| `GET /readyz` | `200 {"status":"ready"}` when PostgreSQL answers a ping within 2s, else `503 {"status":"unavailable"}` |
+| `GET /metrics` | Prometheus text format: `http_requests_total{method,status}`, `http_requests_in_flight`, `process_uptime_seconds` |
+
+`GET /hello` is a small legacy ping. `POST /webhooks/payment` is a placeholder that returns `501`.
 
 ## Running locally
 
@@ -105,6 +114,14 @@ make e2e                     # hurl --test e2e/scripts/*.hurl (needs a running s
   overlap. Offset pagination is fine at this size; keyset pagination (`WHERE id < cursor`) is
   the next step if the table grows.
 - **Config.** `internal/platform/config` is the only place reading the environment.
+- **Logging.** `internal/platform/logging` wraps `zerolog`; records are JSON lines on stdout.
+  Every request gets a `request_id` (chi `RequestID`, honours an incoming `X-Request-Id`),
+  and the request logger emits one line per request — `method`, `path`, `status`, `bytes`,
+  `duration_ms`, `request_id` — at info, warn for 4xx and error for 5xx. Handler and service
+  logs use `logging.FromContext(ctx)` so they carry the same `request_id`.
+- **Metrics.** `internal/platform/http/metrics` is a deliberately small in-process registry
+  (no client library): a request counter by method/status, an in-flight gauge and uptime,
+  rendered in Prometheus text format at `GET /metrics`.
 
 ## Known limitations
 
@@ -118,6 +135,7 @@ make e2e                     # hurl --test e2e/scripts/*.hurl (needs a running s
   to routes. The payment webhook handler returns `501`.
 - `total_size` and the page items come from two separate queries (`CountOrders` and
   `FindOrders`), so under concurrent inserts the total can differ from the page contents.
-- No observability: logs are plain `log.Printf`, there are no health (`/healthz`) or metrics
-  endpoints, no request IDs and no HTTP server timeouts.
+- No HTTP server timeouts (`ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, `IdleTimeout`)
+  and no panic-recovery middleware. No tracing, no latency histograms — `/metrics` only has
+  a request counter, in-flight gauge and uptime.
 - The no-op payment provider (`payment/adapter`) always succeeds and ignores the amount.

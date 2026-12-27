@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
+
+	"github.com/arf-dev/topup-lab/internal/platform/logging"
 )
 
 type ResponseCode string
@@ -53,7 +54,7 @@ func SendError(w http.ResponseWriter, err error) {
 		response.Message = apiErr.message
 		response.Code = apiErr.code
 	} else {
-		log.Printf("unclassified error detected: %v", err)
+		logging.Logger.Error().Err(err).Msg("response: unclassified error")
 		response.Message = string(InternalError)
 		response.Code = InternalError
 	}
@@ -66,14 +67,14 @@ func send(w http.ResponseWriter, resp Response) {
 	if ok {
 		w.WriteHeader(statusCode)
 	} else {
-		log.Printf("[response][send] : unhandled response code %s\n", resp.Code)
+		logging.Logger.Warn().Str("code", string(resp.Code)).Msg("response: unhandled response code")
 		w.WriteHeader(http.StatusInternalServerError)
 		resp.Code = InternalError
 	}
 
 	j, _ := json.Marshal(resp)
 	if _, err := w.Write(j); err != nil {
-		log.Printf("%v", err)
+		logging.Logger.Error().Err(err).Msg("response: write body")
 	}
 }
 

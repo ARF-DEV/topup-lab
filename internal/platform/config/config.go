@@ -11,7 +11,12 @@ import (
 const (
 	defaultHTTPAddr        = ":8080"
 	defaultShutdownTimeout = 10 * time.Second
+	defaultLogLevel        = "info"
 )
+
+var validLogLevels = map[string]bool{
+	"debug": true, "info": true, "warn": true, "error": true,
+}
 
 // Config is everything the HTTP server and migration command need to start.
 type Config struct {
@@ -21,6 +26,8 @@ type Config struct {
 	DBHost string
 	// ShutdownTimeout bounds how long in-flight requests may take to finish on SIGTERM.
 	ShutdownTimeout time.Duration
+	// LogLevel is one of debug, info, warn, error (env LOG_LEVEL, default "info").
+	LogLevel string
 }
 
 // Load reads Config from the process environment and validates it.
@@ -29,6 +36,7 @@ func Load() (Config, error) {
 		HTTPAddr:        envOr("ADDR", defaultHTTPAddr),
 		DBHost:          strings.TrimSpace(os.Getenv("DB_HOST")),
 		ShutdownTimeout: defaultShutdownTimeout,
+		LogLevel:        strings.ToLower(envOr("LOG_LEVEL", defaultLogLevel)),
 	}
 	if cfg.DBHost == "" {
 		return Config{}, fmt.Errorf("config: DB_HOST is required")
@@ -39,6 +47,9 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("config: SHUTDOWN_TIMEOUT %q: %w", raw, err)
 		}
 		cfg.ShutdownTimeout = d
+	}
+	if !validLogLevels[cfg.LogLevel] {
+		return Config{}, fmt.Errorf("config: LOG_LEVEL %q must be one of debug, info, warn, error", cfg.LogLevel)
 	}
 	return cfg, nil
 }

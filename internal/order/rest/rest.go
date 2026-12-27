@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"reflect"
 	"strconv"
 
 	"github.com/arf-dev/topup-lab/internal/order"
 	"github.com/arf-dev/topup-lab/internal/platform/http/response"
+	"github.com/arf-dev/topup-lab/internal/platform/logging"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -71,13 +71,13 @@ func (rest *Rest) parseListOrderRequest(r *http.Request) (dto order.OrderListDto
 
 	dto.Page, err = strconv.ParseInt(pageStr, 10, 64)
 	if err != nil {
-		log.Println("[order][parseListOrderRequest] ParseInt on page:", err)
+		logging.FromContext(r.Context()).Warn().Err(err).Msg("order: parse page query param")
 		return dto, response.NewError(response.BadRequest, "Bad Request")
 	}
 
 	dto.Size, err = strconv.ParseInt(sizeStr, 10, 64)
 	if err != nil {
-		log.Println("[order][parseListOrderRequest] ParseInt on size:", err)
+		logging.FromContext(r.Context()).Warn().Err(err).Msg("order: parse size query param")
 		return dto, response.NewError(response.BadRequest, "Bad Request")
 	}
 
@@ -87,7 +87,7 @@ func (rest *Rest) parseListOrderRequest(r *http.Request) (dto order.OrderListDto
 func (rest *Rest) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	req, err := rest.parseCreateOrderRequest(r)
 	if err != nil {
-		log.Printf("error when parsing json string %v", err)
+		logging.FromContext(r.Context()).Warn().Err(err).Msg("order: parse create order request")
 		response.SendError(w, response.NewError(response.BadRequest, err.Error()))
 		return
 	}

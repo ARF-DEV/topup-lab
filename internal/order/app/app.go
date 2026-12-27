@@ -3,12 +3,12 @@ package app
 import (
 	"context"
 	"fmt"
-	"log"
 	"math"
 
 	"github.com/arf-dev/topup-lab/internal/order"
 	"github.com/arf-dev/topup-lab/internal/order/rest"
 	"github.com/arf-dev/topup-lab/internal/platform/http/response"
+	"github.com/arf-dev/topup-lab/internal/platform/logging"
 	"github.com/shopspring/decimal"
 )
 
@@ -53,21 +53,21 @@ func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderComman
 		cmd.IdempotencyKey,
 		cmd.Amount)
 	if err != nil {
-		log.Printf("[order][CreateOrder] InsertOrder: %v", err)
+		logging.FromContext(ctx).Error().Err(err).Msg("order: insert order")
 		return 0, response.NewError(response.InternalError, "Internal Server Error")
 	}
 	if !isAffected {
-		log.Printf("[order][CreateOrder] the same order already inserted")
+		logging.FromContext(ctx).Info().Str("idempotency_key", cmd.IdempotencyKey).Msg("order: already exists, returning existing order")
 	}
 
 	o, err := svc.store.GetOrderWithIdempotencyKey(ctx, int64(singleUserID), cmd.IdempotencyKey)
 	if err != nil {
-		log.Printf("[order][CreateOrder] GetOrderWithIdempotencyKey: %v", err)
+		logging.FromContext(ctx).Error().Err(err).Msg("order: get order by idempotency key")
 		return 0, response.NewError(response.InternalError, "Internal Server Error")
 	}
 
 	if !isAffected && !cmd.IsEqual(o) {
-		log.Printf("[order][CreateOrder] conflict detected, idempotencyKey: %v", cmd.IdempotencyKey)
+		logging.FromContext(ctx).Warn().Str("idempotency_key", cmd.IdempotencyKey).Msg("order: idempotency conflict")
 		return 0, response.NewError(response.Conflict, "conflict on the same idempotency key")
 	}
 
@@ -77,7 +77,7 @@ func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderComman
 		o.ID,
 		cmd.IdempotencyKey,
 		cmd.Amount); err != nil {
-		log.Printf("[order][CreateOrder] CreatePayment: %v", err)
+		logging.FromContext(ctx).Error().Err(err).Msg("order: create payment")
 		return 0, response.NewError(response.InternalError, "Internal Server Error")
 	}
 
@@ -88,12 +88,12 @@ func (svc *service) ListOrder(ctx context.Context, cmd order.OrderListCommand) (
 	cmd.Normalized()
 	orders, err := svc.store.FindOrders(ctx, int(cmd.Page), int(cmd.Size))
 	if err != nil {
-		log.Printf("[order][ListOrders] FindOrders: %v", err)
+		logging.FromContext(ctx).Error().Err(err).Msg("order: find orders")
 		return order.OrderListResult{}, response.NewError(response.InternalError, "internal server error")
 	}
 	count, err := svc.store.CountOrders(ctx)
 	if err != nil {
-		log.Printf("[order][CountOrders] FindOrders: %v", err)
+		logging.FromContext(ctx).Error().Err(err).Msg("order: count orders")
 		return order.OrderListResult{}, response.NewError(response.InternalError, "internal server error")
 	}
 

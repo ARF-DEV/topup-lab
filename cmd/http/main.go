@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"os/signal"
 	"syscall"
+
+	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
 
 	orderapp "github.com/arf-dev/topup-lab/internal/order/app"
 	orderport "github.com/arf-dev/topup-lab/internal/order/port"
@@ -17,13 +19,16 @@ import (
 	paymentapp "github.com/arf-dev/topup-lab/internal/payment/app"
 	paymentstore "github.com/arf-dev/topup-lab/internal/payment/store"
 	"github.com/arf-dev/topup-lab/internal/platform/config"
+	"github.com/arf-dev/topup-lab/internal/platform/http/health"
+	"github.com/arf-dev/topup-lab/internal/platform/http/metrics"
+	"github.com/arf-dev/topup-lab/internal/platform/http/middleware"
+	"github.com/arf-dev/topup-lab/internal/platform/logging"
 	"github.com/arf-dev/topup-lab/internal/platform/postgres"
-	"github.com/go-chi/chi/v5"
 )
 
 func main() {
 	if err := run(); err != nil {
-		log.Fatalln(err)
+		logging.Logger.Fatal().Err(err).Msg("server failed")
 	}
 }
 
@@ -33,6 +38,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if err := logging.SetLevel(cfg.LogLevel); err != nil {
+		return err
+	}
+	log := logging.Logger
 
 	pgPlatform, err := postgres.Open(ctx, cfg.DBHost)
 	if err != nil {
@@ -49,10 +58,16 @@ func run() error {
 	orderSvc := orderapp.New(&orderStore, &orderAdapter)
 	orderRest := orderrest.New(&orderSvc)
 
+	m := metrics.New()
+
 	r := chi.NewRouter()
+	r.Use(chimw.RequestID, middleware.RequestLogger, m.Middleware)
+
 	if err := orderRest.Register(r); err != nil {
 		return err
 	}
+	health.Register(r, pgPlatform.Ping)
+	r.Get("/metrics", m.Handler())
 
 	server := http.Server{
 		Addr:    cfg.HTTPAddr,
@@ -64,7 +79,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("api is running at %s", cfg.HTTPAddr)
+		log.Info().Str("addr", cfg.HTTPAddr).Msg("api server listening")
 		errCh <- server.ListenAndServe()
 	}()
 
@@ -85,6 +100,6 @@ func run() error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 
-	log.Printf("server quit")
+	log.Info().Msg("server quit")
 	return nil
 }
