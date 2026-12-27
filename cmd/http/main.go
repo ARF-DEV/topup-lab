@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"net/http"
-	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	orderapp "github.com/arf-dev/topup-lab/internal/order/app"
 	orderport "github.com/arf-dev/topup-lab/internal/order/port"
@@ -16,20 +16,30 @@ import (
 	paymentadapter "github.com/arf-dev/topup-lab/internal/payment/adapter"
 	paymentapp "github.com/arf-dev/topup-lab/internal/payment/app"
 	paymentstore "github.com/arf-dev/topup-lab/internal/payment/store"
+	"github.com/arf-dev/topup-lab/internal/platform/config"
 	"github.com/arf-dev/topup-lab/internal/platform/postgres"
 	"github.com/go-chi/chi/v5"
 )
 
 func main() {
-	ctx := context.Background()
-	r := chi.NewRouter()
-
-	// TODO: refactor configs
-	dbHost := os.Getenv("DB_HOST")
-	pgPlatform, err := postgres.Open(ctx, dbHost)
-	if err != nil {
+	if err := run(); err != nil {
 		log.Fatalln(err)
 	}
+}
+
+func run() error {
+	ctx := context.Background()
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	pgPlatform, err := postgres.Open(ctx, cfg.DBHost)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = pgPlatform.Close(ctx) }()
+
 	paymentProviderNoOp := paymentadapter.New()
 	paymentStore := paymentstore.New(&pgPlatform)
 	paymentService := paymentapp.New(&paymentProviderNoOp, &paymentStore)
@@ -38,31 +48,43 @@ func main() {
 	orderStore := orderstore.New(&pgPlatform)
 	orderSvc := orderapp.New(&orderStore, &orderAdapter)
 	orderRest := orderrest.New(&orderSvc)
+
+	r := chi.NewRouter()
 	if err := orderRest.Register(r); err != nil {
-		log.Fatalln(err)
+		return err
 	}
 
 	server := http.Server{
-		Addr:    ":8080",
+		Addr:    cfg.HTTPAddr,
 		Handler: r,
 	}
 
 	sCtx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
+	errCh := make(chan error, 1)
 	go func() {
-		if err := server.ListenAndServe(); err != nil {
-			log.Fatalln(err)
-		}
+		log.Printf("api is running at %s", cfg.HTTPAddr)
+		errCh <- server.ListenAndServe()
 	}()
 
-	log.Println("api is running at port :8080")
-	<-sCtx.Done()
-	stop()
-
-	shutDownCtx, cancel := context.WithTimeout(ctx, time.Second*10)
-	defer cancel()
-	if err := server.Shutdown(shutDownCtx); err != nil {
-		log.Fatalf("failed to shutdown: %v\n", err)
+	select {
+	case err := <-errCh:
+		// http.ErrServerClosed is what ListenAndServe returns after Shutdown:
+		// a clean stop, not a failure.
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("http server: %w", err)
+		}
+		return nil
+	case <-sCtx.Done():
 	}
 
-	log.Printf("server quit\n")
+	shutDownCtx, cancel := context.WithTimeout(ctx, cfg.ShutdownTimeout)
+	defer cancel()
+	if err := server.Shutdown(shutDownCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+
+	log.Printf("server quit")
+	return nil
 }

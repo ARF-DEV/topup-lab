@@ -2,6 +2,7 @@ package response
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -47,12 +48,12 @@ func Send(w http.ResponseWriter, code ResponseCode, message string, data any) {
 
 func SendError(w http.ResponseWriter, err error) {
 	response := Response{}
-	switch e := err.(type) {
-	case apiError:
-		response.Message = e.message
-		response.Code = e.code
-	default:
-		log.Printf("unclassified error detected: %v", e.Error())
+	var apiErr apiError
+	if errors.As(err, &apiErr) {
+		response.Message = apiErr.message
+		response.Code = apiErr.code
+	} else {
+		log.Printf("unclassified error detected: %v", err)
 		response.Message = string(InternalError)
 		response.Code = InternalError
 	}

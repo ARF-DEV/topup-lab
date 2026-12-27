@@ -74,7 +74,7 @@ func (svc *service) CreateOrder(ctx context.Context, cmd order.CreateOrderComman
 	if _, err := svc.paymentService.CreatePayment(
 		ctx,
 		int64(singleUserID),
-		int64(o.ID),
+		o.ID,
 		cmd.IdempotencyKey,
 		cmd.Amount); err != nil {
 		log.Printf("[order][CreateOrder] CreatePayment: %v", err)

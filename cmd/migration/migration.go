@@ -7,6 +7,7 @@ import (
 
 	orderstore "github.com/arf-dev/topup-lab/internal/order/store"
 	paymentstore "github.com/arf-dev/topup-lab/internal/payment/store"
+	"github.com/arf-dev/topup-lab/internal/platform/config"
 	"github.com/arf-dev/topup-lab/internal/platform/postgres"
 )
 
@@ -27,11 +28,16 @@ func main() {
 	if len(os.Args) < 2 {
 		log.Fatalln("command should be [command] [init / drop]")
 	}
-	dbHost := os.Getenv("DB_HOST")
-	pgPlatform, err := postgres.Open(context.Background(), dbHost)
+	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalln(err)
 	}
+	ctx := context.Background()
+	pgPlatform, err := postgres.Open(ctx, cfg.DBHost)
+	if err != nil {
+		log.Fatalln(err)
+	}
+	defer func() { _ = pgPlatform.Close(ctx) }()
 	orderStore := orderstore.New(&pgPlatform)
 	paymentStore := paymentstore.New(&pgPlatform)
 
@@ -42,8 +48,7 @@ func main() {
 			&orderStore,
 			&paymentStore,
 		} {
-			err = initiator.Init(context.Background())
-			if err != nil {
+			if err := initiator.Init(ctx); err != nil {
 				log.Fatalln(err)
 			}
 		}
@@ -52,8 +57,7 @@ func main() {
 			&orderStore,
 			&paymentStore,
 		} {
-			err = initiator.Drop(context.Background())
-			if err != nil {
+			if err := initiator.Drop(ctx); err != nil {
 				log.Fatalln(err)
 			}
 		}

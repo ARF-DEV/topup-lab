@@ -55,10 +55,7 @@ func (rest *Rest) ListOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := rest.orderSvc.ListOrder(ctx, order.OrderListCommand{
-		Page: dto.Page,
-		Size: dto.Size,
-	})
+	result, err := rest.orderSvc.ListOrder(ctx, order.OrderListCommand(dto))
 	if err != nil {
 		response.SendError(w, err)
 		return
@@ -95,11 +92,7 @@ func (rest *Rest) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orderID, err := rest.orderSvc.CreateOrder(r.Context(), order.CreateOrderCommand{
-		GameID:         req.GameID,
-		Amount:         req.Amount,
-		IdempotencyKey: req.IdempotencyKey,
-	})
+	orderID, err := rest.orderSvc.CreateOrder(r.Context(), order.CreateOrderCommand(req))
 	if err != nil {
 		response.SendError(w, err)
 		return

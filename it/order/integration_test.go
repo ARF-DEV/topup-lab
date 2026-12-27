@@ -295,7 +295,7 @@ func TestListOrder(t *testing.T) {
 		for _, o := range append(res1.Items, res2.Items...) {
 			actualIDs = append(actualIDs, o.ID)
 		}
-		assert.Equal(t, expectedIDs, actualIDs, "res1 + res2 shold equal to the fullset of data")
+		assert.Equal(t, expectedIDs, actualIDs, "res1 + res2 should equal the full set of data")
 		assert.Greater(t, actualIDs[0], actualIDs[2], "sort order are descending")
 	})
 
