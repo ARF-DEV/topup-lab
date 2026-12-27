@@ -8,7 +8,7 @@ ENV_LOCAL_TEST=\
 	POSTGRES_USER=testing
 
 .PHONY: build run-dev fmt vet lint test.unit test.setup.up test.setup.down \
-	test.integration test.integration.debug e2e
+	test.integration test.integration.debug e2e stack.up stack.down stack.logs
 
 build:
 	CGO_ENABLED=0 go build -o $(BIN_DIR)/topup-lab ./cmd/http
@@ -30,7 +30,7 @@ test.unit:
 
 test.setup.up:
 	${ENV_LOCAL_TEST}	\
-	docker compose --project-directory ${INFRASTRUCTURE_PATH} up -d --force-recreate
+	docker compose --project-directory ${INFRASTRUCTURE_PATH} up -d --force-recreate postgres
 
 test.setup.down:
 	docker compose --project-directory ${INFRASTRUCTURE_PATH} down --remove-orphans
@@ -49,3 +49,14 @@ test.integration.debug:
 # Requires hurl: https://hurl.dev
 e2e:
 	hurl --test e2e/scripts/*.hurl
+
+# Full stack: postgres + one-shot migrate + app, all built from infrastructure/Dockerfile.
+stack.up:
+	${ENV_LOCAL_TEST}	\
+	docker compose --project-directory ${INFRASTRUCTURE_PATH} up -d --build
+
+stack.down:
+	docker compose --project-directory ${INFRASTRUCTURE_PATH} down --remove-orphans
+
+stack.logs:
+	docker compose --project-directory ${INFRASTRUCTURE_PATH} logs -f app

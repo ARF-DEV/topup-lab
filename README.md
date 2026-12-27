@@ -85,6 +85,20 @@ go run ./cmd/migration init              # create tables
 make run-dev                             # serves on :8080
 ```
 
+Or the whole stack in Docker (app image + Postgres + a one-shot migration container
+that must succeed before the app starts):
+
+```sh
+make stack.up        # docker compose up -d --build  -> :8080, /healthz, /readyz, /metrics
+make stack.logs      # follow app logs (JSON)
+make stack.down
+```
+
+The image (`infrastructure/Dockerfile`) is a two-stage build: `golang:1.27` compiles both
+binaries statically (`CGO_ENABLED=0`), runtime is `gcr.io/distroless/static-debian12:nonroot`
+with `/server` (HTTP) and `/migrate` (`init` / `drop`). Compose passes
+`DB_HOST=postgres://…@postgres:5432/…` and waits on `postgres` healthy and `migrate` completing.
+
 ## Tests
 
 ```sh
@@ -95,6 +109,16 @@ make lint                    # golangci-lint run (config in .golangci.yml)
 make vet                     # go vet ./...
 make e2e                     # hurl --test e2e/scripts/*.hurl (needs a running server and hurl installed)
 ```
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and push to `main`, two jobs:
+
+- **lint-and-unit** — `gofmt -l` must be empty, `go vet ./...`, `golangci-lint run`
+  (v2.16.0, same config as local), `go test -race ./...`.
+- **integration** — Postgres 18 as a service container with a health check, then
+  `go test -tags=integration -race -count=1 ./it/...` with the same `POSTGRES_*` env the
+  Makefile uses.
 
 ## Design decisions
 

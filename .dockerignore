@@ -1,0 +1,8 @@
+.git
+.github
+bin
+build
+infrastructure/compose.yaml
+it
+e2e
+*.md
