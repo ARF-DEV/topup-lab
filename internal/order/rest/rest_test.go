@@ -36,7 +36,7 @@ func TestListOrder(t *testing.T) {
 		o := OrderServiceFake{}
 
 		r := New(&o)
-		req := httptest.NewRequest("GET", "http://testing.com?page=1&size=20", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "http://testing.com?page=1&size=20", nil)
 		r.ListOrder(w, req)
 
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response.Response{}))
@@ -48,7 +48,7 @@ func TestListOrder(t *testing.T) {
 
 		o := OrderServiceFake{}
 		r := New(&o)
-		req := httptest.NewRequest("GET", "http://testing.com?page=wwadawd&size=20", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "http://testing.com?page=wwadawd&size=20", nil)
 		r.ListOrder(w, req)
 
 		res := response.Response{}
@@ -64,7 +64,7 @@ func TestListOrder(t *testing.T) {
 			err: response.NewError(response.Conflict, "confict oe"),
 		}
 		r := New(&o)
-		req := httptest.NewRequest("GET", "http://testing.com?page=1&size=20", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "http://testing.com?page=1&size=20", nil)
 		r.ListOrder(w, req)
 
 		res := response.Response{}
@@ -81,7 +81,7 @@ func TestListOrder(t *testing.T) {
 			err: errors.New("waduhhh"), // this error message should not leak to the client
 		}
 		r := New(&o)
-		req := httptest.NewRequest("GET", "http://testing.com?page=1&size=20", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "http://testing.com?page=1&size=20", nil)
 		r.ListOrder(w, req)
 
 		res := response.Response{}
@@ -105,7 +105,7 @@ func TestCreateOrder(t *testing.T) {
 			}
 			`)
 
-		req := httptest.NewRequest("POST", "http://testing.com", body)
+		req := httptest.NewRequestWithContext(t.Context(), "POST", "http://testing.com", body)
 		req.Header.Add("X-Idempotency-Key", "2323")
 		r.CreateOrder(w, req)
 
@@ -124,7 +124,7 @@ func TestCreateOrder(t *testing.T) {
 			}
 			`)
 
-		req := httptest.NewRequest("POST", "http://testing.com", body)
+		req := httptest.NewRequestWithContext(t.Context(), "POST", "http://testing.com", body)
 		req.Header.Add("X-Idempotency-Key", "2323")
 		r.CreateOrder(w, req)
 
@@ -143,7 +143,7 @@ func TestCreateOrder(t *testing.T) {
 			}
 			`)
 
-		req := httptest.NewRequest("POST", "http://testing.com", body)
+		req := httptest.NewRequestWithContext(t.Context(), "POST", "http://testing.com", body)
 		req.Header.Add("X-Idempotency-Key", "2323")
 		r.CreateOrder(w, req)
 
@@ -162,7 +162,7 @@ func TestCreateOrder(t *testing.T) {
 			}
 			`)
 
-		req := httptest.NewRequest("POST", "http://testing.com", body)
+		req := httptest.NewRequestWithContext(t.Context(), "POST", "http://testing.com", body)
 		r.CreateOrder(w, req)
 
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response.Response{}))

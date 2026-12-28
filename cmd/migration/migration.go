@@ -2,11 +2,12 @@ package main
 
 import (
 	"context"
-	"log"
 	"os"
 
 	orderstore "github.com/arf-dev/topup-lab/internal/order/store"
 	paymentstore "github.com/arf-dev/topup-lab/internal/payment/store"
+	"github.com/arf-dev/topup-lab/internal/platform/config"
+	"github.com/arf-dev/topup-lab/internal/platform/logging"
 	"github.com/arf-dev/topup-lab/internal/platform/postgres"
 )
 
@@ -24,14 +25,20 @@ type StorageDropHandler interface {
 }
 
 func main() {
+	log := logging.Logger
 	if len(os.Args) < 2 {
-		log.Fatalln("command should be [command] [init / drop]")
+		log.Fatal().Msg("command should be [command] [init / drop]")
 	}
-	dbHost := os.Getenv("DB_HOST")
-	pgPlatform, err := postgres.Open(context.Background(), dbHost)
+	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalln(err)
+		log.Fatal().Err(err).Msg("load config")
 	}
+	ctx := context.Background()
+	pgPlatform, err := postgres.Open(ctx, cfg.DBHost)
+	if err != nil {
+		log.Fatal().Err(err).Msg("open postgres")
+	}
+	defer func() { _ = pgPlatform.Close(ctx) }()
 	orderStore := orderstore.New(&pgPlatform)
 	paymentStore := paymentstore.New(&pgPlatform)
 
@@ -42,9 +49,8 @@ func main() {
 			&orderStore,
 			&paymentStore,
 		} {
-			err = initiator.Init(context.Background())
-			if err != nil {
-				log.Fatalln(err)
+			if err := initiator.Init(ctx); err != nil {
+				log.Fatal().Err(err).Str("operation", operation).Msg("storage init failed")
 			}
 		}
 	case dropOp:
@@ -52,14 +58,13 @@ func main() {
 			&orderStore,
 			&paymentStore,
 		} {
-			err = initiator.Drop(context.Background())
-			if err != nil {
-				log.Fatalln(err)
+			if err := initiator.Drop(ctx); err != nil {
+				log.Fatal().Err(err).Str("operation", operation).Msg("storage drop failed")
 			}
 		}
 	default:
-		log.Fatalln("operation should be init or drop")
+		log.Fatal().Str("operation", operation).Msg("operation should be init or drop")
 	}
 
-	log.Printf("success doing %s operation\n", operation)
+	log.Info().Str("operation", operation).Msg("migration done")
 }

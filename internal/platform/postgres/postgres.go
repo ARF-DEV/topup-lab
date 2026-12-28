@@ -34,6 +34,11 @@ func (pg *PostgresPlatform) Close(ctx context.Context) error {
 	return pg.db.Close()
 }
 
+// Ping reports whether the database is reachable.
+func (pg *PostgresPlatform) Ping(ctx context.Context) error {
+	return pg.db.PingContext(ctx)
+}
+
 func (pg *PostgresPlatform) Get(ctx context.Context, query string, dst any, args ...any) error {
 	return pg.db.GetContext(ctx, dst, query, args...)
 }
