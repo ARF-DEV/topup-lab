@@ -15,6 +15,7 @@ import (
 	orderapp "github.com/arf-dev/topup-lab/internal/order/app"
 	orderport "github.com/arf-dev/topup-lab/internal/order/port"
 	orderstore "github.com/arf-dev/topup-lab/internal/order/store"
+	"github.com/arf-dev/topup-lab/internal/payment"
 	paymentadapter "github.com/arf-dev/topup-lab/internal/payment/adapter"
 	paymentapp "github.com/arf-dev/topup-lab/internal/payment/app"
 	paymentstore "github.com/arf-dev/topup-lab/internal/payment/store"
@@ -102,6 +103,7 @@ func TestCreateOrder(t *testing.T) {
 		assert.Contains(t, paymentProvider.calls, "initiate_payment")
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
+		assert.EqualValues(t, payment.PaymentStatusPending, prev.Status)
 		assert.Equal(t, prev.Status, item1.Status) // expected status still the same
 		require.NotNil(t, prev.ProviderRef)
 		require.NotNil(t, item1.ProviderRef)
