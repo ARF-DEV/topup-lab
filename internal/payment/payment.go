@@ -43,5 +43,6 @@ type (
 		ProviderRef *string         `db:"provider_ref"`
 		CreatedAt   time.Time       `db:"created_at"`
 		UpdatedAt   pq.NullTime     `db:"updated_at"`
+		ExpiredAt   *time.Time      `db:"expired_at"`
 	}
 )

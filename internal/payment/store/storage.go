@@ -21,22 +21,24 @@ func New(pgPlatform *postgres.PostgresPlatform) Storage {
 
 // insert payment, if already inserted then update the provider_ref and status
 var insertPaymentQuery string = `
-		INSERT INTO payments (user_id, order_id, amount, status, provider_ref, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (user_id, order_id) 
+		INSERT INTO payments (user_id, order_id, amount, status, provider_ref, created_at, expired_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (user_id, order_id) 
 		DO UPDATE 
 		SET 
 		provider_ref = excluded.provider_ref, 
-		status = excluded.status 
+		status = excluded.status,
+		expired_at = excluded.expired_at
 		WHERE payments.provider_ref IS NULL 
-		AND payments.status = $7 
+		AND payments.expired_at IS NULL
+		AND payments.status = $8 
 		AND payments.status != excluded.status;
 	`
 
-func (store *Storage) InsertPayment(ctx context.Context, userID int64, orderID int64, providerRef *string, amount decimal.Decimal, status payment.PaymentStatus) (bool, error) {
+func (store *Storage) InsertPayment(ctx context.Context, userID int64, orderID int64, providerRef *string, amount decimal.Decimal, status payment.PaymentStatus, expireAt *time.Time) (bool, error) {
 	r, err := store.pgPlatform.Exec(
 		ctx,
 		insertPaymentQuery,
-		userID, orderID, amount.String(), status, providerRef, time.Now(), payment.PaymentStatusInit)
+		userID, orderID, amount.String(), status, providerRef, time.Now(), expireAt, payment.PaymentStatusInit)
 	if err != nil {
 		return false, err
 	}
@@ -56,4 +58,16 @@ func (store *Storage) CountPayments(ctx context.Context) (int64, error) {
 	}
 
 	return count, nil
+}
+
+const findPayments = `SELECT id, user_id, order_id, amount, status, provider_ref, created_at, expired_at FROM payments ORDER BY id OFFSET $1 LIMIT $2;`
+
+func (store *Storage) FindPayments(ctx context.Context, page, size int64) ([]payment.Payment, error) {
+	offset := (page - 1) * size
+	payments := []payment.Payment{}
+	if err := store.pgPlatform.Find(ctx, findPayments, &payments, offset, size); err != nil {
+		return nil, err
+	}
+
+	return payments, nil
 }

@@ -14,6 +14,7 @@ var createPaymentsTableQuery string = `
 		provider_ref TEXT,	
 		created_at TIMESTAMPTZ not null default now(),
 		updated_at TIMESTAMPTZ,
+		expired_at TIMESTAMPTZ,
 		UNIQUE (user_id, order_id),
 		UNIQUE (provider_ref)
 	);`

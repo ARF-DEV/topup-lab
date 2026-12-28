@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/arf-dev/topup-lab/internal/order"
 	orderapp "github.com/arf-dev/topup-lab/internal/order/app"
@@ -28,9 +29,9 @@ type spyProvider struct {
 	pr    paymentadapter.PaymentProviderNoOp
 }
 
-func (p *spyProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal) (string, error) {
+func (p *spyProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal, duration time.Duration) (string, time.Time, error) {
 	p.calls = append(p.calls, "initiate_payment")
-	return p.pr.InitiatePayment(ctx, idempotencyKey, amount)
+	return p.pr.InitiatePayment(ctx, idempotencyKey, amount, duration)
 }
 
 func newSpyProvider() spyProvider {
@@ -76,21 +77,35 @@ func TestCreateOrder(t *testing.T) {
 			IdempotencyKey: "1",
 			GameID:         1,
 		})
+		require.NoError(t, err1)
+		payments, err := paymentStore.FindPayments(ctx, 1, 10)
+		require.NoError(t, err)
+		require.Greater(t, len(payments), 0)
+		prev := payments[0]
+
 		_, err2 := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
 			Amount:         decimal.RequireFromString("1000"),
 			IdempotencyKey: "1",
 			GameID:         1,
 		})
+		require.NoError(t, err2)
 		c, _ := orderStore.CountOrders(ctx)
 		p, _ := paymentStore.CountPayments(ctx)
 
+		payments, err = paymentStore.FindPayments(ctx, 1, 10)
+		require.NoError(t, err)
+		require.Greater(t, len(payments), 0)
+		item1 := payments[0]
+
 		// Assert
-		assert.NoError(t, err1)
-		assert.NoError(t, err2)
 		assert.Len(t, paymentProvider.calls, 1)
 		assert.Contains(t, paymentProvider.calls, "initiate_payment")
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
+		assert.Equal(t, prev.Status, item1.Status) // expected status still the same
+		require.NotNil(t, prev.ProviderRef)
+		require.NotNil(t, item1.ProviderRef)
+		assert.Equal(t, *prev.ProviderRef, *item1.ProviderRef) // expected provider ref to not change
 	})
 	t.Run("create order: sequential call with the same IdempotencyKey but different body", func(t *testing.T) {
 		// Arrange

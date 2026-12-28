@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/arf-dev/topup-lab/internal/payment"
@@ -20,25 +21,25 @@ type fakePaymentProvider struct {
 	calls      []string
 }
 
-func (pp *fakePaymentProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal) (string, error) {
+func (pp *fakePaymentProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal, duration time.Duration) (string, time.Time, error) {
 	pp.calls = append(pp.calls, "initiate_payment")
 	if pp.paymentMap == nil {
 		pp.paymentMap = map[string]string{}
 	}
 	if v, ok := pp.paymentMap[idempotencyKey]; ok {
-		return v, nil
+		return v, time.Time{}, nil
 	}
 	if len(pp.failStates) != 0 && (pp.stateID < len(pp.failStates) && pp.failStates[pp.stateID]) {
 		pp.stateID++
-		return "", errors.New("fail state")
+		return "", time.Time{}, errors.New("fail state")
 	}
 	if pp.failed {
-		return "", fmt.Errorf("generic error")
+		return "", time.Time{}, fmt.Errorf("generic error")
 	}
 	pp.stateID++
 	t := uuid.New()
 	pp.paymentMap[idempotencyKey] = t.String()
-	return t.String(), nil
+	return t.String(), time.Now().Add(duration), nil
 }
 
 type paymentKey struct {
@@ -53,7 +54,7 @@ type fakePaymentStore struct {
 	calls      []string
 }
 
-func (ps *fakePaymentStore) InsertPayment(ctx context.Context, userID int64, orderID int64, refID *string, amount decimal.Decimal, status payment.PaymentStatus) (bool, error) {
+func (ps *fakePaymentStore) InsertPayment(ctx context.Context, userID int64, orderID int64, refID *string, amount decimal.Decimal, status payment.PaymentStatus, expiredAt *time.Time) (bool, error) {
 	ps.calls = append(ps.calls, "insert_payment")
 	if ps.store == nil {
 		ps.store = map[paymentKey]payment.Payment{}

@@ -35,7 +35,6 @@ test.setup.up:
 test.setup.down:
 	docker compose --project-directory ${INFRASTRUCTURE_PATH} down --remove-orphans
 
-# Starts Postgres, runs the integration suite with -race, always stops Postgres after.
 test.integration: test.setup.up
 	${ENV_LOCAL_TEST} go test -tags=integration -race -count=1 ${INTEGRATION_TEST_PATH}
 
