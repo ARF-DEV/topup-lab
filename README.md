@@ -138,6 +138,8 @@ make e2e                     # hurl --test e2e/scripts/*.hurl (needs a running s
   overlap. Offset pagination is fine at this size; keyset pagination (`WHERE id < cursor`) is
   the next step if the table grows.
 - **Config.** `internal/platform/config` is the only place reading the environment.
+- **HTTP server limits.** `ReadHeaderTimeout` 5s, `ReadTimeout` 10s, `WriteTimeout` 15s,
+  `IdleTimeout` 60s, set on the `http.Server` in `cmd/http/main.go`.
 - **Logging.** `internal/platform/logging` wraps `zerolog`; records are JSON lines on stdout.
   Every request gets a `request_id` (chi `RequestID`, honours an incoming `X-Request-Id`),
   and the request logger emits one line per request — `method`, `path`, `status`, `bytes`,
@@ -159,7 +161,6 @@ make e2e                     # hurl --test e2e/scripts/*.hurl (needs a running s
   to routes. The payment webhook handler returns `501`.
 - `total_size` and the page items come from two separate queries (`CountOrders` and
   `FindOrders`), so under concurrent inserts the total can differ from the page contents.
-- No HTTP server timeouts (`ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, `IdleTimeout`)
-  and no panic-recovery middleware. No tracing, no latency histograms — `/metrics` only has
-  a request counter, in-flight gauge and uptime.
+- No panic-recovery middleware and no request-body size limit yet. No tracing, no latency
+  histograms — `/metrics` only has a request counter, in-flight gauge and uptime.
 - The no-op payment provider (`payment/adapter`) always succeeds and ignores the amount.

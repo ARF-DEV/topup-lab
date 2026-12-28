@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
@@ -70,8 +71,12 @@ func run() error {
 	r.Get("/metrics", m.Handler())
 
 	server := http.Server{
-		Addr:    cfg.HTTPAddr,
-		Handler: r,
+		Addr:              cfg.HTTPAddr,
+		Handler:           r,
+		ReadHeaderTimeout: 5 * time.Second,  // slowloris guard
+		ReadTimeout:       10 * time.Second, // whole request including body
+		WriteTimeout:      15 * time.Second, // response write deadline
+		IdleTimeout:       60 * time.Second, // keep-alive idle
 	}
 
 	sCtx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
