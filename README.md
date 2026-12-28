@@ -144,7 +144,9 @@ make e2e                     # hurl --test e2e/scripts/*.hurl (needs a running s
   Every request gets a `request_id` (chi `RequestID`, honours an incoming `X-Request-Id`),
   and the request logger emits one line per request — `method`, `path`, `status`, `bytes`,
   `duration_ms`, `request_id` — at info, warn for 4xx and error for 5xx. Handler and service
-  logs use `logging.FromContext(ctx)` so they carry the same `request_id`.
+  logs use `logging.FromContext(ctx)` so they carry the same `request_id`. Handler panics are
+  caught by `middleware.Recoverer`: logged at error with `panic` and `stack`, returned as a
+  JSON 500 instead of a dropped connection.
 - **Metrics.** `internal/platform/http/metrics` is a deliberately small in-process registry
   (no client library): a request counter by method/status, an in-flight gauge and uptime,
   rendered in Prometheus text format at `GET /metrics`.
@@ -161,6 +163,6 @@ make e2e                     # hurl --test e2e/scripts/*.hurl (needs a running s
   to routes. The payment webhook handler returns `501`.
 - `total_size` and the page items come from two separate queries (`CountOrders` and
   `FindOrders`), so under concurrent inserts the total can differ from the page contents.
-- No panic-recovery middleware and no request-body size limit yet. No tracing, no latency
-  histograms — `/metrics` only has a request counter, in-flight gauge and uptime.
+- No request-body size limit yet. No tracing, no latency histograms — `/metrics` only has a
+  request counter, in-flight gauge and uptime.
 - The no-op payment provider (`payment/adapter`) always succeeds and ignores the amount.

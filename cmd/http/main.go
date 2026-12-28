@@ -62,7 +62,7 @@ func run() error {
 	m := metrics.New()
 
 	r := chi.NewRouter()
-	r.Use(chimw.RequestID, middleware.RequestLogger, m.Middleware)
+	r.Use(chimw.RequestID, middleware.RequestLogger, m.Middleware, middleware.Recoverer)
 
 	if err := orderRest.Register(r); err != nil {
 		return err
