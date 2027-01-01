@@ -37,7 +37,7 @@ type errorProvider struct {
 func (p *errorProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal, duration time.Duration) (string, time.Time, error) {
 	p.calls = append(p.calls, "initiate_payment")
 	if p.isNoError {
-		return uuid.New().String(), time.Time{}, nil
+		return uuid.New().String(), time.Now().Add(duration), nil
 	}
 	return "", time.Time{}, errGenericProvider
 }

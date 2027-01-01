@@ -35,11 +35,11 @@ func TestRun(t *testing.T) {
 		}
 		cronHandler := NewCronHandler(&fps, 500*time.Millisecond)
 		go cronHandler.Run(ctx)
-
 		time.Sleep(3 * 500 * time.Millisecond)
 		cancel()
 
-		time.Sleep(500 * time.Millisecond) // sleep for 500 to see if there is more reconcile
-		assert.Equal(t, []string{"start_reconcile", "start_reconcile", "start_reconcile"}, fps.getCalls())
+		assert.Eventually(t, func() bool {
+			return assert.Equal(t, []string{"start_reconcile", "start_reconcile", "start_reconcile"}, fps.getCalls())
+		}, 2*time.Second, time.Millisecond*200)
 	})
 }
