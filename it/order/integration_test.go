@@ -4,6 +4,7 @@ package order
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -24,6 +25,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+var genericProviderError = errors.New("generic error message from provider")
+
+type errorProvider struct {
+	calls []string
+}
+
+func (p *errorProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal, duration time.Duration) (string, time.Time, error) {
+	p.calls = append(p.calls, "initiate_payment")
+	return "", time.Time{}, genericProviderError
+}
 
 type spyProvider struct {
 	calls []string
@@ -139,6 +151,35 @@ func TestCreateOrder(t *testing.T) {
 		assert.Error(t, err2)
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
+	})
+	t.Run("create order: error_reason are stored correctly", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := errorProvider{}
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
+
+		// Act
+		_, err := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+			Amount:         decimal.RequireFromString("1000"),
+			IdempotencyKey: "1",
+			GameID:         1,
+		})
+		require.Error(t, err)
+		c, _ := orderStore.CountOrders(ctx)
+		p, _ := paymentStore.CountPayments(ctx)
+		paymentRows, err := paymentStore.FindPayments(ctx, 1, 1)
+		require.NoError(t, err)
+
+		// Assert
+		assert.Equal(t, 1, c)
+		assert.Equal(t, int64(1), p)
+		require.Equal(t, 1, len(paymentRows))
+		data := paymentRows[0]
+		require.NotNil(t, data.ErrorReason)
+		assert.Equal(t, genericProviderError.Error(), *data.ErrorReason)
 	})
 	t.Run("create order: parallel call with the same IdempotencyKey and body", func(t *testing.T) {
 		// Arrange
