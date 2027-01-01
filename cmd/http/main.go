@@ -18,6 +18,7 @@ import (
 	orderstore "github.com/arf-dev/topup-lab/internal/order/store"
 	paymentadapter "github.com/arf-dev/topup-lab/internal/payment/adapter"
 	paymentapp "github.com/arf-dev/topup-lab/internal/payment/app"
+	"github.com/arf-dev/topup-lab/internal/payment/cron"
 	paymentstore "github.com/arf-dev/topup-lab/internal/payment/store"
 	"github.com/arf-dev/topup-lab/internal/platform/config"
 	"github.com/arf-dev/topup-lab/internal/platform/http/health"
@@ -59,6 +60,8 @@ func run() error {
 	orderSvc := orderapp.New(&orderStore, &orderAdapter)
 	orderRest := orderrest.New(&orderSvc)
 
+	cronHandler := cron.NewCronHandler(&paymentService, 30*time.Second)
+
 	m := metrics.New()
 
 	r := chi.NewRouter()
@@ -82,6 +85,7 @@ func run() error {
 	sCtx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
+	go cronHandler.Run(ctx)
 	errCh := make(chan error, 1)
 	go func() {
 		log.Info().Str("addr", cfg.HTTPAddr).Msg("api server listening")

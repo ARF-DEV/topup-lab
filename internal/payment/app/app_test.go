@@ -54,6 +54,10 @@ type fakePaymentStore struct {
 	calls      []string
 }
 
+func (ps *fakePaymentStore) FindDanglingPayments(ctx context.Context, limits int64) ([]payment.Payment, error) {
+	return nil, nil
+}
+
 func (ps *fakePaymentStore) UpdateOnError(ctx context.Context, userID int64, orderID int64, err error) error {
 	if err == nil {
 		return fmt.Errorf("err cannot be nil")

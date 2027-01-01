@@ -13,6 +13,7 @@ import (
 type PaymentStore interface {
 	InsertPayment(ctx context.Context, userID int64, orderID int64, providerRef *string, amount decimal.Decimal, status payment.PaymentStatus, expiredAt *time.Time) (bool, error)
 	UpdateOnError(ctx context.Context, userID int64, orderID int64, err error) error
+	FindDanglingPayments(ctx context.Context, limits int64) ([]payment.Payment, error)
 }
 type PaymentProvider interface {
 	InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal, duration time.Duration) (string, time.Time, error)
@@ -28,6 +29,40 @@ func New(paymentProvider PaymentProvider, store PaymentStore) service {
 		store:           store,
 		paymentProvider: paymentProvider,
 	}
+}
+
+func (svc *service) StartReconcile(ctx context.Context) {
+	payments, err := svc.store.FindDanglingPayments(ctx, 100)
+	if err != nil {
+		logging.FromContext(ctx).Error().Err(err).Msgf("error when finding dangling payments")
+		return
+	}
+
+	for _, p := range payments {
+		if p.ErrorReason == nil { // the FindDanglingPayments should already handles this but just incase
+			continue
+		}
+		logging.FromContext(ctx).Info().Int64("id", p.ID).Str("error_reason", *p.ErrorReason).Msg("reconciling payment")
+		initID := uuid.New().String()
+		refID, expiredAt, err := svc.paymentProvider.InitiatePayment(ctx, initID, p.Amount, time.Minute*30)
+		if err != nil {
+			logging.FromContext(ctx).Error().Err(err).Int64("order_id", p.OrderID).Msg("payment reconcile: initiate with provider")
+			err = svc.store.UpdateOnError(ctx, p.UserID, p.OrderID, err)
+			if err != nil {
+				logging.FromContext(ctx).Error().Err(err).Int64("order_id", p.OrderID).Msg("payment reconcile: fail to do UpdateOnError")
+			}
+		}
+
+		_, err = svc.store.InsertPayment(ctx, p.UserID, p.OrderID, &refID, p.Amount, payment.PaymentStatusPending, &expiredAt)
+		if err != nil {
+			logging.FromContext(ctx).Error().Err(err).Int64("user_id", p.UserID).Int64("order_id", p.OrderID).Msg("payment reconcile: mark payment pending")
+			err = svc.store.UpdateOnError(ctx, p.UserID, p.OrderID, err)
+			if err != nil {
+				logging.FromContext(ctx).Error().Err(err).Int64("order_id", p.OrderID).Msg("payment reconcile: fail to do UpdateOnError")
+			}
+		}
+	}
+	logging.FromContext(ctx).Info().Msg("finished reconcile payments")
 }
 
 func (svc *service) ProcessPayment(ctx context.Context, cmd payment.ProcessPaymentCommand) error {

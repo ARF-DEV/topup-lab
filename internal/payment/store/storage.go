@@ -87,3 +87,19 @@ func (store *Storage) UpdateOnError(ctx context.Context, userID int64, orderID i
 	_, queryErr := store.pgPlatform.Exec(ctx, updateOnErrorQuery, err.Error(), userID, orderID)
 	return queryErr
 }
+
+const findDanglingPaymentsQuery = `
+	SELECT id, user_id, order_id, amount, status, 
+	provider_ref, created_at, expired_at, error_reason 
+	FROM payments 
+	WHERE status = $2
+	AND error_reason IS NOT NULL
+	ORDER BY id desc LIMIT $1;`
+
+func (store *Storage) FindDanglingPayments(ctx context.Context, limits int64) ([]payment.Payment, error) {
+	payments := []payment.Payment{}
+	if err := store.pgPlatform.Find(ctx, findDanglingPaymentsQuery, &payments, limits, payment.PaymentStatusInit); err != nil {
+		return nil, err
+	}
+	return payments, nil
+}

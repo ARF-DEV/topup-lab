@@ -152,6 +152,41 @@ func TestCreateOrder(t *testing.T) {
 		assert.Equal(t, 1, c)
 		assert.Equal(t, int64(1), p)
 	})
+	t.Run("create order: StartReconcile should handle dangling payments due to failure in payment gateway or second insert", func(t *testing.T) {
+		// Arrange
+		orderStore, paymentStore := Setup(t)
+		ctx := t.Context()
+		paymentProvider := errorProvider{}
+		paymentSvc := paymentapp.New(&paymentProvider, &paymentStore)
+		orderAdapter := orderport.New(&paymentSvc)
+		orderSvc := orderapp.New(&orderStore, &orderAdapter)
+
+		// Act
+		_, err := orderSvc.CreateOrder(ctx, order.CreateOrderCommand{
+			Amount:         decimal.RequireFromString("1000"),
+			IdempotencyKey: "1",
+			GameID:         1,
+		})
+		require.Error(t, err)
+		paymentRows, err := paymentStore.FindPayments(ctx, 1, 10)
+		require.NoError(t, err)
+		require.Equal(t, 1, len(paymentRows))
+		data := paymentRows[0]
+		require.NotNil(t, data.ErrorReason)
+		require.Equal(t, genericProviderError.Error(), *data.ErrorReason)
+		require.EqualValues(t, payment.PaymentStatusInit, data.Status)
+		paymentSvc.StartReconcile(ctx)
+
+		// Assert
+		paymentRows, err = paymentStore.FindPayments(ctx, 1, 10)
+		require.NoError(t, err)
+		require.Equal(t, 1, len(paymentRows))
+		data = paymentRows[0]
+		require.NotNil(t, data.ErrorReason)
+		require.Equal(t, genericProviderError.Error(), *data.ErrorReason)
+		require.EqualValues(t, payment.PaymentStatusPending, data.Status)
+	})
+
 	t.Run("create order: error_reason are stored correctly", func(t *testing.T) {
 		// Arrange
 		orderStore, paymentStore := Setup(t)
@@ -180,6 +215,7 @@ func TestCreateOrder(t *testing.T) {
 		data := paymentRows[0]
 		require.NotNil(t, data.ErrorReason)
 		assert.Equal(t, genericProviderError.Error(), *data.ErrorReason)
+		require.EqualValues(t, payment.PaymentStatusInit, data.Status)
 	})
 	t.Run("create order: parallel call with the same IdempotencyKey and body", func(t *testing.T) {
 		// Arrange
