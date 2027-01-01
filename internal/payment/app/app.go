@@ -51,6 +51,7 @@ func (svc *service) StartReconcile(ctx context.Context) {
 			if err != nil {
 				logging.FromContext(ctx).Error().Err(err).Int64("order_id", p.OrderID).Msg("payment reconcile: fail to do UpdateOnError")
 			}
+			continue
 		}
 
 		_, err = svc.store.InsertPayment(ctx, p.UserID, p.OrderID, &refID, p.Amount, payment.PaymentStatusPending, &expiredAt)
@@ -60,6 +61,7 @@ func (svc *service) StartReconcile(ctx context.Context) {
 			if err != nil {
 				logging.FromContext(ctx).Error().Err(err).Int64("order_id", p.OrderID).Msg("payment reconcile: fail to do UpdateOnError")
 			}
+			continue
 		}
 	}
 	logging.FromContext(ctx).Info().Msg("finished reconcile payments")

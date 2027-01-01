@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/arf-dev/topup-lab/internal/order"
 	orderapp "github.com/arf-dev/topup-lab/internal/order/app"
@@ -26,15 +27,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var genericProviderError = errors.New("generic error message from provider")
+var errGenericProvider = errors.New("generic error message from provider")
 
 type errorProvider struct {
-	calls []string
+	isNoError bool
+	calls     []string
 }
 
 func (p *errorProvider) InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal, duration time.Duration) (string, time.Time, error) {
 	p.calls = append(p.calls, "initiate_payment")
-	return "", time.Time{}, genericProviderError
+	if p.isNoError {
+		return uuid.New().String(), time.Time{}, nil
+	}
+	return "", time.Time{}, errGenericProvider
+}
+
+func (p *errorProvider) SetNoError(v bool) {
+	p.isNoError = v
 }
 
 type spyProvider struct {
@@ -173,18 +182,23 @@ func TestCreateOrder(t *testing.T) {
 		require.Equal(t, 1, len(paymentRows))
 		data := paymentRows[0]
 		require.NotNil(t, data.ErrorReason)
-		require.Equal(t, genericProviderError.Error(), *data.ErrorReason)
+		require.Equal(t, errGenericProvider.Error(), *data.ErrorReason)
 		require.EqualValues(t, payment.PaymentStatusInit, data.Status)
+		paymentProvider.SetNoError(true)
 		paymentSvc.StartReconcile(ctx)
 
 		// Assert
 		paymentRows, err = paymentStore.FindPayments(ctx, 1, 10)
 		require.NoError(t, err)
-		require.Equal(t, 1, len(paymentRows))
+		assert.Equal(t, 1, len(paymentRows))
 		data = paymentRows[0]
 		require.NotNil(t, data.ErrorReason)
-		require.Equal(t, genericProviderError.Error(), *data.ErrorReason)
-		require.EqualValues(t, payment.PaymentStatusPending, data.Status)
+		assert.Equal(t, errGenericProvider.Error(), *data.ErrorReason)
+		assert.EqualValues(t, payment.PaymentStatusPending, data.Status)
+		require.NotNil(t, data.ProviderRef)
+		assert.NotEqual(t, "", *data.ProviderRef)
+		require.NotNil(t, data.ExpiredAt)
+		assert.NotEqual(t, time.Time{}, *data.ExpiredAt)
 	})
 
 	t.Run("create order: error_reason are stored correctly", func(t *testing.T) {
@@ -214,7 +228,7 @@ func TestCreateOrder(t *testing.T) {
 		require.Equal(t, 1, len(paymentRows))
 		data := paymentRows[0]
 		require.NotNil(t, data.ErrorReason)
-		assert.Equal(t, genericProviderError.Error(), *data.ErrorReason)
+		assert.Equal(t, errGenericProvider.Error(), *data.ErrorReason)
 		require.EqualValues(t, payment.PaymentStatusInit, data.Status)
 	})
 	t.Run("create order: parallel call with the same IdempotencyKey and body", func(t *testing.T) {
