@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	ErrPaymentInitiation = errors.New("failed payment initiation")
-	ErrInternalServer    = errors.New("internal server error")
+	ErrPaymentInitiation            = errors.New("failed payment initiation")
+	ErrInternalServer               = errors.New("internal server error")
+	ErrUpdatePaymentStatusToPending = errors.New("failed to update payment status to pending")
 )
 
 type PaymentStatus string
@@ -44,5 +45,6 @@ type (
 		CreatedAt   time.Time       `db:"created_at"`
 		UpdatedAt   pq.NullTime     `db:"updated_at"`
 		ExpiredAt   *time.Time      `db:"expired_at"`
+		ErrorReason *string         `db:"error_reason"`
 	}
 )

@@ -54,6 +54,14 @@ type fakePaymentStore struct {
 	calls      []string
 }
 
+func (ps *fakePaymentStore) UpdateOnError(ctx context.Context, userID int64, orderID int64, err error) error {
+	if err == nil {
+		return fmt.Errorf("err cannot be nil")
+	}
+	ps.calls = append(ps.calls, "update_on_error")
+	return nil
+}
+
 func (ps *fakePaymentStore) InsertPayment(ctx context.Context, userID int64, orderID int64, refID *string, amount decimal.Decimal, status payment.PaymentStatus, expiredAt *time.Time) (bool, error) {
 	ps.calls = append(ps.calls, "insert_payment")
 	if ps.store == nil {

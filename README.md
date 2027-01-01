@@ -19,7 +19,7 @@ GET /orders  ──▶ order/rest ──▶ order/app ──▶ order/store (ORD
 ```
 
 | Path | What lives there |
-|---|---|
+| --- | --- |
 | `cmd/http` | HTTP server wiring and graceful shutdown |
 | `cmd/migration` | Creates or drops the tables: `init` / `drop` |
 | `internal/order` | Order domain: `app` (service), `rest` (handlers), `store` (SQL), `port` (payment seam) |
@@ -32,7 +32,7 @@ GET /orders  ──▶ order/rest ──▶ order/app ──▶ order/store (ORD
 ## Configuration
 
 | Env | Default | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `DB_HOST` | — (required) | PostgreSQL connection string, e.g. `postgres://testing:***@localhost:5432/theproject?sslmode=disable` |
 | `ADDR` | `:8080` | HTTP listen address |
 | `SHUTDOWN_TIMEOUT` | `10s` | How long in-flight requests may finish after SIGTERM/SIGINT |
@@ -69,7 +69,7 @@ Newest first (`ORDER BY id DESC`). Values below 1 are normalised to 1.
 ### Ops endpoints
 
 | Endpoint | Returns |
-|---|---|
+| --- | --- |
 | `GET /healthz` | `200 {"status":"ok"}` while the process is up |
 | `GET /readyz` | `200 {"status":"ready"}` when PostgreSQL answers a ping within 2s, else `503 {"status":"unavailable"}` |
 | `GET /metrics` | Prometheus text format: `http_requests_total{method,status}`, `http_requests_in_flight`, `process_uptime_seconds` |
@@ -166,3 +166,6 @@ make e2e                     # hurl --test e2e/scripts/*.hurl (needs a running s
 - No request-body size limit yet. No tracing, no latency histograms — `/metrics` only has a
   request counter, in-flight gauge and uptime.
 - The no-op payment provider (`payment/adapter`) always succeeds and ignores the amount.
+- On init payment, if payment failed at the second insert (meant to update the payment status)
+the error will be stored but not the refID returned by the payment gateway, causing dangling refID
+but this dangling refID are expected to be handled by the payment gateway by using its expiry time

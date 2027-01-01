@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/arf-dev/topup-lab/internal/payment"
@@ -60,7 +61,7 @@ func (store *Storage) CountPayments(ctx context.Context) (int64, error) {
 	return count, nil
 }
 
-const findPayments = `SELECT id, user_id, order_id, amount, status, provider_ref, created_at, expired_at FROM payments ORDER BY id OFFSET $1 LIMIT $2;`
+const findPayments = `SELECT id, user_id, order_id, amount, status, provider_ref, created_at, expired_at, error_reason FROM payments ORDER BY id OFFSET $1 LIMIT $2;`
 
 func (store *Storage) FindPayments(ctx context.Context, page, size int64) ([]payment.Payment, error) {
 	offset := (page - 1) * size
@@ -70,4 +71,19 @@ func (store *Storage) FindPayments(ctx context.Context, page, size int64) ([]pay
 	}
 
 	return payments, nil
+}
+
+var updateOnErrorQuery = `
+	UPDATE payments SET error_reason = $1
+	WHERE error_reason IS NULL
+	AND user_id = $2
+	AND order_id = $3;
+	`
+
+func (store *Storage) UpdateOnError(ctx context.Context, userID int64, orderID int64, err error) error {
+	if err == nil {
+		return fmt.Errorf("err cannot be nil")
+	}
+	_, queryErr := store.pgPlatform.Exec(ctx, updateOnErrorQuery, err.Error(), userID, orderID)
+	return queryErr
 }

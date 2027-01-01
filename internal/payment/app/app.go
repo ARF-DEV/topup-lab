@@ -12,6 +12,7 @@ import (
 
 type PaymentStore interface {
 	InsertPayment(ctx context.Context, userID int64, orderID int64, providerRef *string, amount decimal.Decimal, status payment.PaymentStatus, expiredAt *time.Time) (bool, error)
+	UpdateOnError(ctx context.Context, userID int64, orderID int64, err error) error
 }
 type PaymentProvider interface {
 	InitiatePayment(ctx context.Context, idempotencyKey string, amount decimal.Decimal, duration time.Duration) (string, time.Time, error)
@@ -53,6 +54,12 @@ func (svc *service) CreatePayment(ctx context.Context, cmd payment.CreatePayment
 	refID, expiredAt, err := svc.paymentProvider.InitiatePayment(ctx, initID, cmd.Amount, time.Minute*30)
 	if err != nil {
 		logging.FromContext(ctx).Error().Err(err).Int64("order_id", cmd.OrderID).Msg("payment: initiate with provider")
+		err = svc.store.UpdateOnError(ctx, cmd.UserID, cmd.OrderID, err)
+		if err != nil {
+			logging.FromContext(ctx).Error().Err(err).Int64("order_id", cmd.OrderID).Msg("payment: fail to do UpdateOnError")
+		} else {
+			logging.FromContext(ctx).Debug().Int64("order_id", cmd.OrderID).Msg("payment: UpdateOnError success")
+		}
 		return payment.ErrPaymentInitiation
 	}
 
@@ -60,7 +67,11 @@ func (svc *service) CreatePayment(ctx context.Context, cmd payment.CreatePayment
 	_, err = svc.store.InsertPayment(ctx, cmd.UserID, cmd.OrderID, &refID, cmd.Amount, payment.PaymentStatusPending, &expiredAt)
 	if err != nil {
 		logging.FromContext(ctx).Error().Err(err).Int64("user_id", cmd.UserID).Int64("order_id", cmd.OrderID).Msg("payment: mark payment pending")
-		return payment.ErrInternalServer
+		err = svc.store.UpdateOnError(ctx, cmd.UserID, cmd.OrderID, err)
+		if err != nil {
+			logging.FromContext(ctx).Error().Err(err).Int64("order_id", cmd.OrderID).Msg("payment: fail to do UpdateOnError")
+		}
+		return payment.ErrUpdatePaymentStatusToPending
 	}
 
 	return nil
