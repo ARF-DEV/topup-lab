@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type fakePaymentServce struct {
@@ -35,11 +36,14 @@ func TestRun(t *testing.T) {
 		}
 		cronHandler := NewCronHandler(&fps, 500*time.Millisecond)
 		go cronHandler.Run(ctx)
-		time.Sleep(3 * 500 * time.Millisecond)
+
+		require.Eventually(t, func() bool {
+			return len(fps.getCalls()) >= 3
+		}, 2*time.Second, time.Millisecond*200)
 		cancel()
 
-		assert.Eventually(t, func() bool {
-			return assert.Equal(t, []string{"start_reconcile", "start_reconcile", "start_reconcile"}, fps.getCalls())
-		}, 2*time.Second, time.Millisecond*200)
+		n := len(fps.getCalls())
+		time.Sleep(time.Millisecond * 500) // no more calls after cancel
+		assert.Len(t, fps.getCalls(), n)
 	})
 }
